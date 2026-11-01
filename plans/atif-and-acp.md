@@ -1,9 +1,9 @@
 ---
 kind: plan
 title: ATIF out, ACP in — nb on the agent-interchange standards, on one event stream
-state: draft
+state: implemented
 created: 2026-10-27
-updated: 2026-10-28
+updated: 2026-11-01
 touches:
   files:
     - Program.cs
@@ -34,6 +34,10 @@ provenance:
 ---
 
 # ATIF out, ACP in
+
+**Status: implemented.** All five stages landed 2026-10-28 (0fbc4a8 is stage 5), and
+`nb --judge` 2026-10-29. Proctor's side of every stage landed with it; its Mock oracle
+gate is green bare and through Harbor on podman (2026-11-01). Nothing here is owed.
 
 Proctor has moved to Harbor, and with it to two standards nb doesn't speak:
 **ATIF**, the trajectory format Harbor writes for every agent, and **ACP**, the

@@ -1,9 +1,9 @@
 ---
 kind: plan
 title: Agent-neutral runs — what nb owes when proctor runs real harnesses beside it
-state: draft
+state: current
 created: 2026-09-29
-updated: 2026-10-14
+updated: 2026-11-01
 touches:
   files:
     - Program.cs
@@ -29,6 +29,16 @@ provenance:
 ---
 
 # Agent-neutral runs — nb's half
+
+**Status (2026-11-01).** Items 2, 4 and 5 are done or superseded by
+`plans/atif-and-acp.md`, which is implemented. Still owed, and tracked only here:
+- **Item 1, the remainder:** `docs/transcript-schema.md` and `cost_budget` in
+  `ExitReasons.cs`. Proctor ingests ATIF now, so neither blocks it. `kind` stays
+  unbuilt by decision; `agent`/`agent_version` are ATIF's `agent` block.
+- **Item 3:** `--serve-fake-tools`. Nobody is waiting on it.
+- **Item 6, the remainder:** shrink `docs/containers.md` to install, env var and
+  ownership, and move the invocation section to proctor. The binary half is met:
+  proctor's nb agent installs `artifacts/linux-x64`.
 
 Proctor is gaining real Claude Code, Codex and Qwen Code arms beside nb's
 (`../proctor/project/plans/agent-neutral-runs.md`, which holds the design and

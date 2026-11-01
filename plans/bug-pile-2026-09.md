@@ -356,3 +356,7 @@ self-contained. `PackAsTool` / `Release_Workflow` (batch 4) are unblocked by bat
 `Feature_Resume_A_Run_From_Its_Log` (batch 6) still carries its own gate — decide which
 class of loss is actually costing runs before building, and do not ship `--resume`
 before the envelope (gap 2) is recorded in the log.
+
+Checked 2026-11-01: still true. All five reports are `state: open` and none of the
+four features exists in the code (no `PackAsTool`, no release workflow, no `sample`
+directive, no `--resume`). The ATIF/ACP arc landed in between and touched none of them.
