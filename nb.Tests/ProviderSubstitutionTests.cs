@@ -97,4 +97,43 @@ public class ProviderSubstitutionTests
 
         Assert.Equal("Mock", result.Provider);
     }
+
+    // GitHub #3: an entry with no Model, as `proctor setup` writes them — the program's
+    // `model` directive supplies it. The endpoint is unreachable on purpose: what matters
+    // is that a client gets built at all, not that the model answers.
+    private static IConfiguration ModelessEntryConfig() =>
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ActiveProvider"] = "Mock",
+            ["Harness"] = "nb",
+            ["ChatProviders:0:Name"] = "Mock",
+            ["ChatProviders:0:Response"] = "from-mock",
+            ["ChatProviders:1:Name"] = "local",
+            ["ChatProviders:1:Provider"] = "LocalLlm",
+            ["ChatProviders:1:Endpoint"] = "http://127.0.0.1:9/v1",
+        }).Build();
+
+    /// <summary>
+    /// GitHub #3: `provider local` then `model qwen3` built a client at the provider line,
+    /// before the model was known, and failed on the entry's missing Model. Directive order
+    /// before a run must not matter.
+    /// </summary>
+    [Fact]
+    public async Task ProviderThenModel_BuildsOnTheNamedModel()
+    {
+        var result = await Nb.Program().Provider("local").Model("qwen3").Run("hi")
+            .RunAsync(ModelessEntryConfig(), Options());
+
+        Assert.Equal("local", result.Provider);
+    }
+
+    /// <summary>The order that already worked keeps working.</summary>
+    [Fact]
+    public async Task ModelThenProvider_BuildsOnTheNamedModel()
+    {
+        var result = await Nb.Program().Model("qwen3").Provider("local").Run("hi")
+            .RunAsync(ModelessEntryConfig(), Options());
+
+        Assert.Equal("local", result.Provider);
+    }
 }

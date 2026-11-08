@@ -7,8 +7,8 @@ namespace nb;
 
 /// <summary>
 /// Evaluates a conversation-program: an ordered stream of transcript events.
-/// Config directives set the envelope going forward (and swap the chat client on
-/// a provider/model change), turn directives append messages, and each
+/// Config directives set the envelope going forward (a provider/model change swaps
+/// the chat client at the next run), turn directives append messages, and each
 /// <c>run</c> invokes the model on the accumulated state. See
 /// plans/conversation-program-evaluator.md.
 ///
@@ -38,6 +38,10 @@ public sealed class ProgramEvaluator
     // Provider label (null = active) -> that entry's configured Temperature, for the oracle's side call.
     private readonly Func<string?, float?>? _temperatureFor;
     private bool _harnessNamed;
+    // A provider/model directive since the last client build. The client is built at the
+    // next run, not at the directive: `provider X` + `model Y` must mean X on Y whichever
+    // line comes first, and building at `provider` would use a model not yet named (#3).
+    private bool _clientStale;
 
     public string? Provider { get; private set; }
     public string? Model { get; private set; }
@@ -124,11 +128,11 @@ public sealed class ProgramEvaluator
         {
             case ProviderEvent p:
                 Provider = p.Name;
-                SwapClient();
+                _clientStale = true;
                 break;
             case ModelEvent m:
                 Model = m.Name;
-                SwapClient();
+                _clientStale = true;
                 break;
             case HarnessEvent h:
                 // The parser refuses a bad name with a line number; JSONL bytecode reaches
@@ -182,6 +186,7 @@ public sealed class ProgramEvaluator
     public async Task PromptAsync(ChatMessage? prompt, CancellationToken cancellationToken = default)
     {
         EnsureHarnessNamed();
+        if (_clientStale) SwapClient();
         FlushTurns();
         _conversation.SetToolSurface(ToolSurface.Fold(_surfaceDirectives, ConversationManager.NativeToolNames));
         await _conversation.RunAsync(prompt, cancellationToken);
@@ -362,6 +367,7 @@ public sealed class ProgramEvaluator
 
     private void SwapClient()
     {
+        _clientStale = false;
         var client = _clientFactory(Provider, Model);
         if (client is null)
         {

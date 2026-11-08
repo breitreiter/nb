@@ -423,7 +423,8 @@ a matching `tool_result` (same `id`) before the run that consumes it, or exit 1.
 ## 5. Evaluation semantics
 
 The evaluator walks the event stream in order: config directives update the forward
-envelope (a `provider`/`model` change rebuilds the client — mid-stream model swap is
+envelope (a `provider`/`model` change rebuilds the client at the next `run`, so the
+order of the two before a run doesn't matter, and mid-stream model swap is
 supported); turn directives buffer; `run` flushes buffered turns into history, folds
 the tool surface, and invokes the model; at end of program, trailing buffered turns
 still join the conversation.
@@ -759,7 +760,7 @@ nb --compile flow.nb    # the program with its includes resolved, as JSONL; exit
   codex was retired on 2026-10-28. To test in Codex, run Codex: a proctor arm with
   "agent": "codex". …"*. Name no harness, or write `harness nb`.
 - **A `provider`/`model` directive whose client cannot be built** → the run **aborts**,
-  exit 1. This covers an unknown entry, an entry naming an implementation that did not
+  exit 1, at the next `run` (the client is built there, not at the directive). This covers an unknown entry, an entry naming an implementation that did not
   load, missing required keys (an expired `ApiKey`, an env var absent from a CI job), and
   a throwing `CreateClient`. A program naming a provider is asserting a dependency, so
   nb refuses rather than answering from whichever client was live before it — that
