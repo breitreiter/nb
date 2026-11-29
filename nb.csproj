@@ -7,6 +7,9 @@
     <Nullable>enable</Nullable>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     <ApplicationIcon>nb.ico</ApplicationIcon>
+    <!-- A self-contained publish then starts on a machine with no ICU (a slim image, a fresh distro). Every parse
+         already names InvariantCulture; only the :N0 in display lines is affected, and reads 1,234 either way. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
   <!-- The CLI shell: Program only. The engine lives in nb.Core; everything else
