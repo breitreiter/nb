@@ -63,6 +63,8 @@ public sealed class ProgramEvaluator
     public string? OracleVerdict { get; private set; }
 
     private AnswerSheet? _sheet;
+    // The entry ids the oracle has given in full, which the sheet's `after:` and `once` rules read.
+    private readonly HashSet<string> _said = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The config entry the oracle's side call goes to, or null for the subject's own client.</summary>
     public string? OracleProvider { get; private set; }
@@ -151,6 +153,8 @@ public sealed class ProgramEvaluator
                 {
                     Oracle = o.Sheet;
                     _sheet = AnswerSheet.Parse(o.Sheet);
+                    _said.Clear();
+                    foreach (var warning in _sheet.Warnings) _warnings.Add(warning);
                     if (_sheet.Entries.Count == 0)
                         _warnings.Add("oracle: the answer sheet has no headed entries — nothing can be selected, so every ask will be a miss");
                     _conversation.SetOracleAvailable(true);
@@ -212,13 +216,15 @@ public sealed class ProgramEvaluator
 
             var options = OracleResolver.Options(_temperatureFor?.Invoke(OracleProvider ?? Provider));
             ChatResponse reply;
-            try { reply = await _conversation.SideCallAsync(OracleResolver.BuildPrompt(_sheet, last), options, cancellationToken, OracleClient()); }
+            // The judge sees only the entries whose reveal rules hold for this message.
+            var sheet = _sheet.Visible(last, _said);
+            try { reply = await _conversation.SideCallAsync(OracleResolver.BuildPrompt(sheet, last), options, cancellationToken, OracleClient()); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 _conversation.SetOutcome(ExitReasons.Cancelled);
                 return;
             }
-            var verdict = OracleResolver.ParseVerdict(reply, _sheet, _warnings);
+            var verdict = OracleResolver.ParseVerdict(reply, sheet, _warnings);
             OracleVerdict = verdict.Raw;
 
             switch (verdict.Kind)
@@ -233,6 +239,14 @@ public sealed class ProgramEvaluator
                     return;
             }
 
+            var answer = sheet.Reply(verdict.Keys);
+            if (answer.Keys.Count == 0 && answer.Hinted.Count == 0)
+            {
+                _warnings.Add($"oracle: the model's ask selected {verdict.Keys.Count} entries, over the sheet's limit of {sheet.Limit}, and none of them has a brief — the run ended as oracle_miss");
+                _conversation.SetOutcome(ExitReasons.OracleMiss);
+                return;
+            }
+
             if (OracleTurnsUsed >= OracleTurns)
             {
                 _warnings.Add($"oracle: {OracleTurns} resolutions spent and the model asked again — the run ended as oracle_budget");
@@ -241,7 +255,8 @@ public sealed class ProgramEvaluator
             }
 
             OracleTurnsUsed++;
-            _conversation.AppendOracleAnswer(_sheet.Compose(verdict.Keys), verdict.Keys, verdict.Raw);
+            _said.UnionWith(answer.Keys);
+            _conversation.AppendOracleAnswer(answer.Text, answer.Keys, verdict.Raw, answer.Hinted);
             await _conversation.RunAsync((ChatMessage?)null, cancellationToken);
         }
     }

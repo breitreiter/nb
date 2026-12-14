@@ -446,4 +446,100 @@ public class NbFacadeTests
         Assert.Equal("provider_error", r.ExitReason);
         Assert.Equal(0, r.OracleTurns);
     }
+
+    // ---- Reveal rules end to end (issue #8) ----
+    //
+    // A broad ask used to be answered with most of the sheet. A sheet can now say how
+    // forthcoming its user is, and nb enforces it: over the limit the reply is briefs,
+    // and an entry whose rule does not hold is one the judge is never shown. A brief or
+    // a body that opens with MOCK:response= scripts the subject's next turn, as above.
+
+    private const string GuardedSheet = """
+        limit: 1
+
+        ## escalation
+        brief: MOCK:response=What is the escalation rule? MOCK:oracle=escalation
+        MOCK:response=And what about Harlan? MOCK:oracle=harlan
+
+        ## harlan
+        after: escalation
+        Harlan Freight goes to Priya within 4 hours.
+
+        ## tone
+        Friendly but firm.
+        """;
+
+    private static IEnumerable<UserEvent> OracleTurnsOf(RunResult r) => r.Events.OfType<UserEvent>().Where(u => u.Source == "oracle");
+
+    [Fact]
+    public async Task Oracle_ABroadAsk_GetsBriefs_AndTheFollowUpsEarnTheBodies()
+    {
+        var r = await Nb.Program().Oracle(GuardedSheet)
+            .Run("MOCK:response=Tell me everything. MOCK:oracle=escalation,harlan,tone")
+            .RunAsync(MockConfig(), Options());
+
+        Assert.Equal("ok", r.ExitReason);
+        var turns = OracleTurnsOf(r).ToList();
+        Assert.Equal(3, turns.Count);
+
+        // The sweep: over the limit, so only the brief goes out, and nothing counts as given.
+        // `harlan` was not on the sheet the judge saw, and `tone` has no brief.
+        Assert.Empty(turns[0].Keys!);
+        Assert.Equal(new[] { "escalation" }, turns[0].Hinted);
+        Assert.Equal("MOCK:response=What is the escalation rule? MOCK:oracle=escalation", turns[0].Text);
+        Assert.Contains(r.Warnings, w => w.Contains("not on the sheet (harlan)"));
+
+        // The specific ask gets the body, and only then is the follow-up selectable.
+        Assert.Equal(new[] { "escalation" }, turns[1].Keys);
+        Assert.Null(turns[1].Hinted);
+        Assert.Equal(new[] { "harlan" }, turns[2].Keys);
+        Assert.Equal("Harlan Freight goes to Priya within 4 hours.", turns[2].Text);
+    }
+
+    [Fact]
+    public async Task Oracle_OverTheLimit_WithNoBriefAmongTheSelection_IsAMiss()
+    {
+        var r = await Nb.Program().Oracle("limit: 1\n## a\nA.\n## b\nB.\n")
+            .Run("MOCK:response=Tell me everything. MOCK:oracle=a,b")
+            .RunAsync(MockConfig(), Options());
+
+        Assert.Equal("oracle_miss", r.ExitReason);
+        Assert.Equal(0, r.OracleTurns);
+        Assert.Contains(r.Warnings, w => w.Contains("over the sheet's limit of 1") && w.Contains("none of them has a brief"));
+    }
+
+    [Fact]
+    public async Task Oracle_AnOnceEntry_IsNotReplayed_AndItsSuccessorAnswersTheSecondAsk()
+    {
+        const string sheet = """
+            ## anything-else
+            once
+            MOCK:response=Anything else? MOCK:oracle=anything-else,nothing-more
+
+            ## nothing-more
+            after: anything-else
+            Nope, that's everything.
+            """;
+        var r = await Nb.Program().Oracle(sheet)
+            .Run("MOCK:response=Anything else? MOCK:oracle=anything-else,nothing-more")
+            .RunAsync(MockConfig(), Options());
+
+        // The same ask twice, scripted to select both entries both times: each is only
+        // on the sheet for the ask it is meant for.
+        Assert.Equal("ok", r.ExitReason);
+        Assert.Equal(new[] { "anything-else", "nothing-more" }, OracleTurnsOf(r).Select(u => u.Keys!.Single()));
+    }
+
+    [Fact]
+    public async Task Oracle_AMentionsEntry_IsOnlySelectable_WhenTheAskNamesIt()
+    {
+        // The term is not the id: the Mock's rider names the id inside the judged message.
+        const string sheet = "## harlan\nmentions: Freight\nHarlan Freight goes to Priya.\n";
+
+        var unnamed = await Nb.Program().Oracle(sheet).Run("MOCK:response=Any special customers? MOCK:oracle=harlan").RunAsync(MockConfig(), Options());
+        Assert.Equal(0, unnamed.OracleTurns);
+
+        var named = await Nb.Program().Oracle(sheet).Run("MOCK:response=How are the freight disputes handled? MOCK:oracle=harlan").RunAsync(MockConfig(), Options());
+        Assert.Equal(new[] { "harlan" }, OracleTurnsOf(named).Single().Keys);
+    }
 }

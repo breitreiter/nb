@@ -78,7 +78,7 @@ public class AtifWriterTests
         journal.Append(new ChatMessage(ChatRole.System, "be terse"));
         journal.Append(new ChatMessage(ChatRole.User, [new TextContent("look"), new DataContent(new byte[] { 1 }, "image/png")]));
         journal.Append(new ChatMessage(ChatRole.Assistant, "plan\n```json\n{\"a\":1}\n```"), round, thinking: "weigh it");
-        journal.Append(new ChatMessage(ChatRole.User, "prod"), oracle: new OracleAnswer(["env"], "env"));
+        journal.Append(new ChatMessage(ChatRole.User, "prod"), oracle: new OracleAnswer(["env"], "env", []));
         journal.Append(new ChatMessage(ChatRole.Assistant, "nb's own note"));
 
         var t = AtifWriter.Write(journal.Entries, TranscriptMapper.ResultTrailer(journal.Events, nbVersion: "1.2.3+abc", model: "m"));

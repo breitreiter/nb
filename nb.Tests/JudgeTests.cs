@@ -101,4 +101,42 @@ public class JudgeTests
         Assert.False(doc.RootElement.TryGetProperty("usage", out _));
         Assert.Equal("done", doc.RootElement.GetProperty("verdict").GetString());
     }
+
+    // ---- Reveal rules (issue #8): the judge outside a run enforces the same sheet ----
+
+    private const string Guarded = "limit: 1\n\n## escalation\nbrief: There's a rule about big invoices.\nOver $5,000 goes to a human.\n\n## tone\nFriendly.\n\n## harlan\nafter: escalation\nGoes to Priya.\n";
+
+    [Fact]
+    public async Task OverTheLimit_TheAnswerIsBriefs_AndTheIdsAreHintedNotKeys()
+    {
+        var result = await Nb.JudgeAsync(Config(), Guarded, "Tell me everything. MOCK:oracle=escalation,tone", null, NbFacadeTests.Options());
+
+        Assert.Equal(OracleVerdictKind.Hit, result.Verdict);
+        Assert.Empty(result.Keys);
+        Assert.Equal(["escalation"], result.Hinted);
+        Assert.Equal("There's a rule about big invoices.", result.Answer);
+        Assert.Contains("\"hinted\":[\"escalation\"]", result.ToJson());
+    }
+
+    [Fact]
+    public async Task Said_IsWhatOpensAnAfterEntry()
+    {
+        const string ask = "And Harlan? MOCK:oracle=harlan";
+
+        Assert.Equal(OracleVerdictKind.Done, (await Nb.JudgeAsync(Config(), Guarded, ask, null, NbFacadeTests.Options())).Verdict);
+
+        var told = await Nb.JudgeAsync(Config(), Guarded, ask, null, NbFacadeTests.Options(), said: ["escalation"]);
+        Assert.Equal(["harlan"], told.Keys);
+        Assert.Equal("Goes to Priya.", told.Answer);
+    }
+
+    [Fact]
+    public async Task OverTheLimit_WithNoBrief_IsAMissWithAWarning()
+    {
+        var result = await Nb.JudgeAsync(Config(), "limit: 1\n## a\nA.\n## b\nB.\n", "Everything? MOCK:oracle=a,b", null, NbFacadeTests.Options());
+
+        Assert.Equal(OracleVerdictKind.Miss, result.Verdict);
+        Assert.Null(result.Answer);
+        Assert.Contains(result.Warnings, w => w.Contains("none of them has a brief"));
+    }
 }

@@ -242,6 +242,12 @@ public class TranscriptSerializerTests
         Assert.Equal("oracle", back.Source);
         Assert.Equal(new[] { "deploy-target" }, back.Keys);
         Assert.Null(Assert.IsType<UserEvent>(TranscriptSerializer.Parse(plain)[0]).Keys);
+
+        // A reply in briefs: no keys given, the hinted ids beside them. Absent otherwise.
+        Assert.DoesNotContain("hinted", line);
+        var hint = TranscriptSerializer.SerializeEvent(new UserEvent { Text = "There's a rule.", Source = "oracle", Keys = Array.Empty<string>(), Hinted = new[] { "escalation" } });
+        Assert.Contains("\"source\":\"oracle\",\"hinted\":[\"escalation\"]", hint); // an empty keys list is not written
+        Assert.Equal(new[] { "escalation" }, Assert.IsType<UserEvent>(TranscriptSerializer.Parse(hint)[0]).Hinted);
     }
 
     [Fact]

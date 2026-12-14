@@ -723,3 +723,21 @@ conservative rule is unchanged: `DONE` is still the answer when the judge cannot
 
 `oracle provider <entry>` also retires the `oracle model` deferral below: a cheap judge
 beside an expensive subject is the production use of the same directive.
+
+#### Reveal rules, 2026-12-13
+
+The sheet got a second use: as a simulated user's knowledge in an exam that measures
+whether a model *elicits* it (issue #8). That prices an error this plan never did. A hit
+that selects too much was free when the oracle only unblocked a halt; when the selected
+ids are the measurement it is the *Leakage* failure above, arriving through selection
+breadth, and the laziest question scores best.
+
+The fix is in the sheet and enforced by nb, not asked of the judge: `limit:` with
+per-entry `brief:` turns an over-wide selection into hooks, and `mentions:`, `after:` and
+`once` decide which entries the judge is shown at all (`AnswerSheet.Visible` / `Reply`).
+The judge's over-selection becomes the breadth detector rather than something to argue it
+out of, so `BuildPrompt` is untouched and a sheet with no rules behaves as before. A
+judged `when:` condition and a global breadth rule in the prompt were both considered and
+dropped: the first rests on the judge honouring it, the second turns a useful hit on
+today's unblocking sheets into a miss. Measured on Haiku 5.5, n=3: the two broad asks
+from the issue get briefs 6/6, and specific asks hit exactly.

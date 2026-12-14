@@ -53,8 +53,14 @@ public sealed record UserEvent : MessageEvent
     /// </summary>
     public string? Source { get; init; }
 
-    /// <summary>Enrichment: the sheet entry ids the oracle selected for this turn.</summary>
+    /// <summary>Enrichment: the sheet entry ids whose bodies this turn gave in full.</summary>
     public IReadOnlyList<string>? Keys { get; init; }
+
+    /// <summary>
+    /// Enrichment: the entry ids this turn gave only the brief of, because the selection
+    /// was over the sheet's limit. <see cref="Keys"/> is then empty. Omitted otherwise.
+    /// </summary>
+    public IReadOnlyList<string>? Hinted { get; init; }
 
     /// <summary>Enrichment: the oracle's raw verdict text that selected this turn, as the judge wrote it.</summary>
     public string? Verdict { get; init; }
@@ -190,7 +196,7 @@ public sealed record HarnessEvent : TranscriptEvent
 /// ordinary <see cref="UserEvent"/>s marked <c>source: oracle</c>.
 /// </summary>
 /// <summary>What the oracle selected for one user turn: the ids, and the raw verdict that named them.</summary>
-public sealed record OracleAnswer(IReadOnlyList<string> Keys, string Verdict);
+public sealed record OracleAnswer(IReadOnlyList<string> Keys, string Verdict, IReadOnlyList<string> Hinted);
 
 public sealed record OracleEvent : TranscriptEvent
 {

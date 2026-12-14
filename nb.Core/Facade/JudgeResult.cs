@@ -13,6 +13,9 @@ public sealed record JudgeResult
 {
     public required OracleVerdictKind Verdict { get; init; }
     public IReadOnlyList<string> Keys { get; init; } = [];
+
+    /// <summary>The entries given only as briefs, when the selection was over the sheet's limit; <see cref="Keys"/> is then empty.</summary>
+    public IReadOnlyList<string> Hinted { get; init; } = [];
     public string? Answer { get; init; }
 
     /// <summary>The judge's reply as it came back, as <c>oracle_verdict</c> on a run's trailer.</summary>
@@ -36,6 +39,12 @@ public sealed record JudgeResult
             w.WriteStartArray("keys");
             foreach (var k in Keys) w.WriteStringValue(k);
             w.WriteEndArray();
+            if (Hinted.Count > 0)
+            {
+                w.WriteStartArray("hinted");
+                foreach (var h in Hinted) w.WriteStringValue(h);
+                w.WriteEndArray();
+            }
             if (Answer is not null) w.WriteString("answer", Answer);
             w.WriteString("raw", Raw);
             if (Usage is { } u)

@@ -315,10 +315,10 @@ public class ConversationManager
     /// mark it <c>source: oracle</c>. It is a plain user turn on the wire on purpose:
     /// that is what lets a resolved run replay from its own transcript.
     /// </summary>
-    public void AppendOracleAnswer(string text, IReadOnlyList<string> keys, string verdict)
+    public void AppendOracleAnswer(string text, IReadOnlyList<string> keys, string verdict, IReadOnlyList<string> hinted)
     {
-        Append(new AIChatMessage(ChatRole.User, text), oracle: new OracleAnswer(keys, verdict));
-        RenderMarkdown($"*(oracle: {string.Join(", ", keys)})* {text}");
+        Append(new AIChatMessage(ChatRole.User, text), oracle: new OracleAnswer(keys, verdict, hinted));
+        RenderMarkdown(hinted.Count > 0 ? $"*(oracle, briefs: {string.Join(", ", hinted)})* {text}" : $"*(oracle: {string.Join(", ", keys)})* {text}");
     }
 
     /// <summary>End the run with a reason the conversation itself did not produce (<c>oracle_miss</c>, <c>oracle_budget</c>).</summary>

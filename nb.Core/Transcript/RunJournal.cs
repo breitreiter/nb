@@ -54,7 +54,7 @@ public sealed class RunJournal
         {
             var tagged = e switch
             {
-                UserEvent u when oracle is not null => u with { Source = "oracle", Keys = oracle.Keys, Verdict = oracle.Verdict },
+                UserEvent u when oracle is not null => u with { Source = "oracle", Keys = oracle.Keys, Hinted = oracle.Hinted.Count > 0 ? oracle.Hinted : null, Verdict = oracle.Verdict },
                 UserEvent u when source is not null => u with { Source = source },
                 _ => e,
             };

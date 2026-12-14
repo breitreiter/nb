@@ -65,6 +65,7 @@ public static class TranscriptSerializer
                 WriteMessageBody(w, u);
                 if (u.Source is not null) w.WriteString("source", u.Source);
                 if (u.Keys is not null) WriteStringArray(w, "keys", u.Keys);
+                if (u.Hinted is not null) WriteStringArray(w, "hinted", u.Hinted);
                 if (u.Verdict is not null) w.WriteString("verdict", u.Verdict);
                 break;
             case MessageEvent m:
@@ -248,7 +249,7 @@ public static class TranscriptSerializer
         {
             case "user":
                 var (utext, ucontent) = ReadBody(root, lineNumber);
-                return new UserEvent { Turn = turn, Text = utext, Content = ucontent, Source = GetString(root, "source"), Keys = root.TryGetProperty("keys", out _) ? ReadStringArray(root, "keys") : null, Verdict = GetString(root, "verdict") };
+                return new UserEvent { Turn = turn, Text = utext, Content = ucontent, Source = GetString(root, "source"), Keys = root.TryGetProperty("keys", out _) ? ReadStringArray(root, "keys") : null, Hinted = root.TryGetProperty("hinted", out _) ? ReadStringArray(root, "hinted") : null, Verdict = GetString(root, "verdict") };
             case "assistant_text":
                 var (atext, acontent) = ReadBody(root, lineNumber);
                 return new AssistantTextEvent { Turn = turn, Text = atext, Content = acontent };

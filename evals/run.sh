@@ -891,7 +891,7 @@ acp_check "judge: an id off the sheet is done, with the warning in the JSON" \
 acp_check "judge: the verdict exits 0" "$(judge 'x MOCK:oracle=MISS' >/dev/null; echo $?)" "0"
 run_prog_contains "judge: --sheet is required" 1 "--judge needs --sheet <file>" "" --judge
 run_prog_contains "judge: an unknown judge provider is a startup error" 1 "judge's provider 'Nope'" "hi" --judge --sheet "$SHEET" --provider Nope
-run_prog_contains "judge: --provider without --judge is refused" 1 "--sheet and --provider belong to --judge" "run hi" --provider Mock
+run_prog_contains "judge: --provider without --judge is refused" 1 "--sheet, --provider and --said belong to --judge" "run hi" --provider Mock
 
 echo ""
 

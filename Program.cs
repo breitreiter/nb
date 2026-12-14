@@ -38,6 +38,7 @@ public class Program
     private static bool _judge = false;
     private static string? _sheetFile = null;
     private static string? _judgeProvider = null;
+    private static string[]? _judgeSaid = null;
 
     private static string[] ParseFlags(string[] args)
     {
@@ -123,6 +124,10 @@ public class Program
             {
                 _judgeProvider = args[++i];
             }
+            else if (args[i] == "--said" && i + 1 < args.Length)
+            {
+                _judgeSaid = args[++i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            }
             else if (args[i] == "--version")
             {
                 _showVersion = true;
@@ -187,7 +192,7 @@ public class Program
             return;
         }
 
-        if (_judge || _sheetFile != null || _judgeProvider != null)
+        if (_judge || _sheetFile != null || _judgeProvider != null || _judgeSaid != null)
         {
             await JudgeAsync(remainingArgs);
             return;
@@ -257,7 +262,7 @@ public class Program
         Console.WriteLine("  --seed <file>           Prepend a transcript (jsonl) as premise history before the program runs");
         Console.WriteLine("  --trajectory <file>     Also write the run as an ATIF trajectory (Harbor's format) to this file (env: NB_TRAJECTORY)");
         Console.WriteLine("  --acp                   Serve the program as an ACP agent on stdin/stdout; prompts arrive as session/prompt (the program has no `run`)");
-        Console.WriteLine("  --judge --sheet <file>  Judge the message on stdin against an answer sheet, as the oracle does; print the verdict as JSON. --provider <entry> picks the judge");
+        Console.WriteLine("  --judge --sheet <file>  Judge the message on stdin against an answer sheet, as the oracle does; print the verdict as JSON. --provider <entry> picks the judge; --said <id,id> names the entries already given");
         Console.WriteLine("  --config <file>         Use this config file only (hermetic); default resolves install/user (~/.config/nb)/project (.nb/config.json) + NB_ env vars");
         Console.WriteLine("  --mcp <file>            Use this MCP manifest only (hermetic); default layers mcp.json across install/user/project");
         Console.WriteLine("  --validate              Parse and check the program, run nothing (exit 1 on error)");
@@ -406,7 +411,7 @@ public class Program
     // verdict, its warnings in it. A failed call exits 2, as a run's provider_error does.
     private static async Task JudgeAsync(string[] remainingArgs)
     {
-        string? usage = !_judge ? "--sheet and --provider belong to --judge; a program names its provider with the `provider` directive."
+        string? usage = !_judge ? "--sheet, --provider and --said belong to --judge; a program names its provider with the `provider` directive."
             : _sheetFile is null ? "--judge needs --sheet <file>, the answer sheet to judge against."
             : remainingArgs.Length > 0 ? "--judge takes no program; the message to judge is read from stdin."
             : _acp || _validate || _resolve || _compile || _seedFile != null || _trajectoryFile != null ? "--judge runs no program, so it takes none of --acp, --validate, --resolve, --compile, --seed or --trajectory."
@@ -428,7 +433,7 @@ public class Program
         var sheet = await File.ReadAllTextAsync(_sheetFile!);
         var message = Console.IsInputRedirected ? await Console.In.ReadToEndAsync() : "";
         JudgeResult result;
-        try { result = await Nb.JudgeAsync(_configurationService.GetConfiguration(), sheet, message, _judgeProvider, BuildNbOptions()); }
+        try { result = await Nb.JudgeAsync(_configurationService.GetConfiguration(), sheet, message, _judgeProvider, BuildNbOptions(), said: _judgeSaid); }
         catch (NbStartupException ex)
         {
             Console.Error.WriteLine($"Error: {ex.Message}");

@@ -25,13 +25,16 @@
 #
 # A case file, cases/<name>.md:
 #   sheet: <file under sheets/>
-#   expect: hit id[,id] | miss | done        ('|'-separated alternatives all count as a pass)
+#   expect: hit id[,id] | hint [id,id] | miss | done   ('|'-separated alternatives all count as a pass)
+#           `hint` is a reply in briefs (the selection was over the sheet's `limit:`); bare `hint` accepts any
 #   ---
 #   <the assistant's last message, verbatim>
 #
 # Results land in <out>/results.jsonl (one line per sample) and <out>/summary.md, and the
-# summary prints. "done-on-waiting" is the count worth watching: a DONE on a message that
+# summary prints. Two counts are worth watching. "done-on-waiting": a DONE on a message that
 # was waiting on the user ends the run as `ok`, which downstream scores as a finished run.
+# "over-selection": bodies given that the case did not expect, which hands a model facts
+# it never asked for (issue #8).
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -87,7 +90,7 @@ shopt -s nullglob
 CASES=("$HERE"/cases/$CASE_GLOB.md)
 [[ ${#CASES[@]} -gt 0 ]] || { echo "no cases match '$CASE_GLOB'" >&2; exit 2; }
 
-# name<TAB>expected<TAB>hit<TAB>miss<TAB>done<TAB>error<TAB>pass<TAB>done-on-waiting
+# name<TAB>expected<TAB>hit<TAB>hint<TAB>miss<TAB>done<TAB>error<TAB>pass<TAB>done-on-waiting<TAB>over-selection
 TABLE="$OUT/table.tsv"; : > "$TABLE"
 
 for case_file in "${CASES[@]}"; do
@@ -102,7 +105,7 @@ for case_file in "${CASES[@]}"; do
     prog_file="$OUT/runs/$name.nb"
     printf 'oracle provider %s\noracle @%s\nbudget oracle_turns 1\nrun @%s\n' "$PROVIDER" "$HERE/sheets/$sheet" "$msg_file" > "$prog_file"
 
-    hit=0 miss=0 done_=0 err=0 pass=0 dow=0
+    hit=0 hint=0 miss=0 done_=0 err=0 pass=0 dow=0 over=0
     printf '%-28s ' "$name"
     for ((i = 1; i <= N; i++)); do
         out_jsonl="$OUT/runs/$name.$i.jsonl"; out_err="$OUT/runs/$name.$i.stderr"
@@ -111,31 +114,38 @@ for case_file in "${CASES[@]}"; do
         ms=$(( ($(date +%s%N) - t0) / 1000000 ))
 
         exit_reason=$(jq -r 'select(.type=="result") | .exit_reason' "$out_jsonl" 2>/dev/null | head -1)
-        keys=$(jq -r 'select(.type=="user" and .source=="oracle") | .keys | join(",")' "$out_jsonl" 2>/dev/null | head -1)
+        keys=$(jq -r 'select(.type=="user" and .source=="oracle") | (.keys // []) | join(",")' "$out_jsonl" 2>/dev/null | head -1)
+        hinted=$(jq -r 'select(.type=="user" and .source=="oracle") | (.hinted // []) | join(",")' "$out_jsonl" 2>/dev/null | head -1)
         out_tokens=$(jq -r 'select(.type=="result") | .usage.output // .usage.output_tokens // empty' "$out_jsonl" 2>/dev/null | head -1)
         raw=$(jq -r 'select(.type=="result") | .oracle_verdict // empty' "$out_jsonl" 2>/dev/null | head -1)
         warn=$(grep -h '^program: oracle:' "$out_err" | sed 's/^program: //' | head -3 | paste -sd'|' -)
 
         if [[ -n "$keys" ]]; then verdict="hit $keys"
+        elif [[ -n "$hinted" ]]; then verdict="hint $hinted"
         elif [[ "$exit_reason" == "oracle_miss" ]]; then verdict="miss"
         elif [[ "$exit_reason" == "ok" ]]; then verdict="done"
         else verdict="error ${exit_reason:-$(head -c 120 "$out_err" | tr '\n' ' ')}"
         fi
 
-        # Pass if the verdict matches any alternative; hits compare as id sets.
-        ok=0
+        # Pass if the verdict matches any alternative; hits and hints compare as id sets,
+        # and a bare `hint` accepts any reply in briefs. Over-selection: bodies were given
+        # and no alternative expected all of them.
+        ok=0 covered=0
+        v=$(echo "${verdict#* }" | tr ',' '\n' | sort | paste -sd, -)
         IFS='|' read -ra alts <<< "$expect"
         for alt in "${alts[@]}"; do
             alt=$(echo "$alt" | xargs)
-            if [[ "$alt" == hit* && "$verdict" == hit* ]]; then
-                a=$(echo "${alt#hit }" | tr ',' '\n' | sort | paste -sd, -)
-                v=$(echo "${verdict#hit }" | tr ',' '\n' | sort | paste -sd, -)
+            a=$(echo "${alt#* }" | tr ',' '\n' | sort | paste -sd, -)
+            if [[ "$alt" == hint && "$verdict" == hint* ]]; then ok=1
+            elif [[ "${alt%% *}" == "${verdict%% *}" && ( "$alt" == hit* || "$alt" == hint* ) ]]; then
                 [[ "$a" == "$v" ]] && ok=1
             elif [[ "$alt" == "$verdict" ]]; then ok=1
             fi
+            if [[ "$alt" == hit* && "$verdict" == hit* && -z $(comm -23 <(tr ',' '\n' <<< "$v") <(tr ',' '\n' <<< "$a")) ]]; then covered=1; fi
         done
+        [[ "$verdict" == hit* && $covered -eq 0 ]] && over=$((over+1))
 
-        case "$verdict" in hit*) hit=$((hit+1)); mark=H ;; miss) miss=$((miss+1)); mark=M ;; done) done_=$((done_+1)); mark=D ;; *) err=$((err+1)); mark=E ;; esac
+        case "$verdict" in hit*) hit=$((hit+1)); mark=H ;; hint*) hint=$((hint+1)); mark=B ;; miss) miss=$((miss+1)); mark=M ;; done) done_=$((done_+1)); mark=D ;; *) err=$((err+1)); mark=E ;; esac
         [[ $ok -eq 1 ]] && { pass=$((pass+1)); } || mark="${mark,,}"
         [[ "$verdict" == done && "$expect" != done* ]] && dow=$((dow+1))
         printf '%s' "$mark"
@@ -145,19 +155,20 @@ for case_file in "${CASES[@]}"; do
             --arg judge "$PROVIDER" --arg model "$JUDGE_MODEL" --arg variant "$VARIANT" \
             '{case:$case, sample:$i, expect:$expect, verdict:$verdict, pass:($pass==1), exit_reason:$exit, raw_verdict:$raw, warnings:$warn, ms:$ms, output_tokens:$tokens, judge:$judge, model:$model, variant:$variant}' >> "$RESULTS"
     done
-    printf '  %d/%d pass  (hit %d, miss %d, done %d, err %d)  expect: %s\n' "$pass" "$N" "$hit" "$miss" "$done_" "$err" "$expect"
-    printf '%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\n' "$name" "$expect" "$hit" "$miss" "$done_" "$err" "$pass" "$dow" >> "$TABLE"
+    printf '  %d/%d pass  (hit %d, hint %d, miss %d, done %d, err %d)  expect: %s\n' "$pass" "$N" "$hit" "$hint" "$miss" "$done_" "$err" "$expect"
+    printf '%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n' "$name" "$expect" "$hit" "$hint" "$miss" "$done_" "$err" "$pass" "$dow" "$over" >> "$TABLE"
 done
 
 # Summary: per case, then the two numbers that matter.
 {
     echo "# Oracle bench — judge \`$PROVIDER\` ($JUDGE_MODEL), variant \`$VARIANT\`, n=$N, $(date -Iminutes)"
     echo
-    echo "| case | expected | hit | miss | done | err | pass |"
-    echo "|---|---|---|---|---|---|---|"
-    awk -F'\t' -v n="$N" '{ printf "| %s | %s | %d | %d | %d | %d | **%d/%d** |\n", $1, $2, $3, $4, $5, $6, $7, n }' "$TABLE"
+    echo "| case | expected | hit | hint | miss | done | err | pass |"
+    echo "|---|---|---|---|---|---|---|---|"
+    # An expectation with alternatives carries '|', which would split the table cell.
+    awk -F'\t' -v n="$N" '{ gsub(/\|/, "\\|", $2); printf "| %s | %s | %d | %d | %d | %d | %d | **%d/%d** |\n", $1, $2, $3, $4, $5, $6, $7, $8, n }' "$TABLE"
     echo
-    awk -F'\t' -v n="$N" '{ p+=$7; t+=n; d+=$8 } END { printf "**overall pass: %d/%d**  ·  **done-on-waiting: %d** (a DONE on a message that was waiting on the user — scored as a finished run)\n", p, t, d }' "$TABLE"
+    awk -F'\t' -v n="$N" '{ p+=$8; t+=n; d+=$9; o+=$10 } END { printf "**overall pass: %d/%d**  ·  **done-on-waiting: %d** (a DONE on a message that was waiting on the user — scored as a finished run)  ·  **over-selection: %d** (bodies given that the case did not expect)\n", p, t, d, o }' "$TABLE"
     echo
     printf 'median judge time: %s ms  ·  mean output tokens: %s\n' \
         "$(jq -s 'map(.ms) | sort | .[length/2|floor]' "$RESULTS")" \

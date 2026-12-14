@@ -56,7 +56,7 @@ make it a program: `echo 'run summarize this' | nb -`.
 | `--seed <file>` | Prepend a transcript (jsonl) as premise history before the program (§6). |
 | `--trajectory <file>` | Also write the run as an ATIF trajectory to this file (§8.1), beside whatever `--output` puts on stdout. Written when the run ends, before stdout's trailer. `NB_TRAJECTORY` sets it too. |
 | `--acp` | Serve the program as an ACP agent on stdin/stdout instead of running it (§8.2). The program configures the session and holds no `run`. |
-| `--judge --sheet <file>` | Run no program: judge the message on stdin against an answer sheet, as `oracle` does, and print the verdict as one JSON line (§8.3). `--provider <entry>` picks the judging entry. |
+| `--judge --sheet <file>` | Run no program: judge the message on stdin against an answer sheet, as `oracle` does, and print the verdict as one JSON line (§8.3). `--provider <entry>` picks the judging entry; `--said <id,id>` names the entries already given. |
 | `--config <file>` | Use exactly this config file (hermetic); otherwise config resolves in layers (§7). |
 | `--mcp <file>` | Use this MCP manifest only; otherwise `mcp.json` resolves in layers. |
 | `--validate` | Parse + semantically check the program, run nothing. Exit 1 on any error. |
@@ -244,6 +244,48 @@ sheet bodies verbatim, so the transcript stays auditable.
 | `MISS`: waiting on the user, nothing on the sheet | run ends | `oracle_miss` (exit **0**) |
 | `DONE`: not waiting on the user | run ends | `ok` |
 
+**Reveal rules: how forthcoming the user is.** By default a broad ask (*"tell me
+everything"*, *"anything else I should know?"*) is answered with every entry the judge
+thinks relevant, which is what unblocking a model wants. A sheet that is measuring whether
+a model *elicits* what the user knows wants the opposite, and can say so. nb enforces
+these itself, by counting and string match; the judge's prompt is the same either way and
+neither the judge nor the model sees the rule lines.
+
+```markdown
+limit: 3
+
+## escalation-threshold
+brief: Some disputes have to go to a person instead.
+Anything over $5,000 goes to a human. Well, except Harlan, Harlan's its own thing.
+
+## harlan-account
+mentions: Harlan
+Every Harlan Freight dispute goes to their account manager within 4 hours.
+
+## anything-else
+once
+One thing: a fifth of disputes are in French.
+
+## nothing-more
+after: anything-else
+No, that's everything.
+```
+
+| Rule | Where | Effect |
+| --- | --- | --- |
+| `limit: N` | before the first heading | A reply gives at most N entries in full. A larger selection is read as a broad ask and answered with the `brief:` of each selected entry that has one, joined into one turn; nothing counts as given. If none has a brief the run ends `oracle_miss`, with a warning. |
+| `brief: <text>` | under a heading | The entry's short form: a hook to follow up on, not the fact. An entry without one is left out of a reply in briefs. |
+| `mentions: a, b` | under a heading | The judge is shown this entry only when the model's message contains one of the terms (case-insensitive substring). For a follow-up the model can only know to ask about once it has been told. |
+| `after: id, id` | under a heading | The judge is shown this entry only once every named entry has been given in full. |
+| `once` | under a heading | The entry is withdrawn once it has been given in full. |
+
+Rule lines sit directly under the heading; the first other line starts the body. An entry
+the judge is not shown cannot be selected, so a judge that names one is warned about as
+for any id not on the sheet. What has been "given in full" is kept for the run and is not
+rebuilt from a `--seed`. The cost of `limit` is that it cannot tell a lazy sweep from a
+thorough list of questions: both get briefs, and the thorough model spends more turns, so
+raise `budget oracle_turns` with it.
+
 `oracle_miss` exits 0 on purpose. The run ended as it would have without an oracle, and
 only the label differs. It is the maintenance signal that the sheet needs an entry, or
 that the prompt produced a question nobody anticipated. The unanswered question is the
@@ -257,9 +299,11 @@ would have, and a wrong hit needs the judge to select an entry for a turn that w
 waiting. There is no deflection and no "I'm not sure" reply; those exist to handle the
 ambiguous middle, and the rule removes it. `budget oracle_turns` bounds the loop (§4.4).
 
-On the wire, an oracle-supplied turn is an ordinary `user` event carrying three
-enrichment fields: `source: "oracle"`, `keys: [...]` (the ids selected), and `verdict`
-(the judge's raw reply that selected them). The `result` trailer carries `oracle_turns`
+On the wire, an oracle-supplied turn is an ordinary `user` event carrying enrichment
+fields: `source: "oracle"`, `keys: [...]` (the ids whose bodies it gave), and `verdict`
+(the judge's raw reply that selected them). A reply in briefs carries `hinted: [...]`
+instead of `keys`, so "the model was told this" and "the model was told this exists" stay
+apart. The `result` trailer carries `oracle_turns`
 (omitted when zero) and `oracle_verdict`, the raw text of the last judgement, whether
 `DONE`, `MISS`, or an unreadable reply that was treated as `DONE`. That text tells "no
 entry covers this" from "the judge could not read the ask" without replaying the call.
@@ -658,7 +702,7 @@ stray write go to stderr; stdout carries nothing but protocol messages.
 
 ### 8.3 The oracle judge on its own (`--judge`)
 
-`nb --judge --sheet <sheet.md> [--provider <entry>] [--config <file>] < message.txt` makes
+`nb --judge --sheet <sheet.md> [--provider <entry>] [--said <id,id>] [--config <file>] < message.txt` makes
 one oracle judgement outside a run. It is for a host that holds the conversation itself
 and stands in for its user: proctor's simulated user over Harbor's bridge, whose target
 may be any agent. So the input is the agent's last message as plain text, not an nb
@@ -674,7 +718,11 @@ active entry judges. stdout is one line, whatever the verdict:
 ```
 
 `verdict` is `hit`, `done` or `miss`. `answer`, present only on a hit, is the selected
-bodies joined in sheet order: the text to send as the user's next turn. `raw` is the
+bodies joined in sheet order: the text to send as the user's next turn. The sheet's reveal
+rules (§4.1) apply as in the loop. The judge holds no conversation, so the host passes
+`--said` the ids it has already been given in `keys`; `after:` and `once` read that. A
+reply in briefs has empty `keys` and the ids under `hinted`, which the host must not add
+to `--said`. `raw` is the
 judge's reply, as `oracle_verdict` is on a trailer. `usage` is omitted when the provider
 reports none. An unreadable reply or an unknown id is `done` with a warning, as in the
 loop, and an empty message is `done` without a call. What the host does with a verdict is

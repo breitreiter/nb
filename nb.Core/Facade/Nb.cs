@@ -47,6 +47,9 @@ public static class Nb
     /// <c>oracle provider</c> does; null is the active entry. Throws
     /// <see cref="NbStartupException"/> if that entry can't be built. A provider failure
     /// on the call itself is thrown as it came, since there is no run to carry it.
+    /// <paramref name="said"/> is the entry ids the host has already been given in full,
+    /// which the sheet's <c>after:</c> and <c>once</c> rules read; the loop keeps that
+    /// itself, and a host that holds the conversation has to pass it back.
     /// </summary>
     public static async Task<JudgeResult> JudgeAsync(
         IConfiguration config,
@@ -54,11 +57,12 @@ public static class Nb
         string message,
         string? provider = null,
         NbOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyCollection<string>? said = null)
     {
         options ??= new NbOptions();
         var answers = AnswerSheet.Parse(sheet);
-        var warnings = new List<string>();
+        var warnings = new List<string>(answers.Warnings);
         if (answers.Entries.Count == 0)
             warnings.Add("oracle: the answer sheet has no headed entries — nothing can be selected, so every ask will be a miss");
 
@@ -74,13 +78,19 @@ public static class Nb
                 ?? throw new NbStartupException($"could not build a client for the judge's provider '{label}'. Check the configuration.");
             var temperature = ProviderConfigResolver.ResolveProviderFloat(config, label ?? "", "Temperature");
 
-            var response = await client.GetResponseAsync(OracleResolver.BuildPrompt(answers, message), OracleResolver.Options(temperature), cancellationToken);
-            var verdict = OracleResolver.ParseVerdict(response, answers, warnings);
+            var visible = answers.Visible(message, said ?? []);
+            var response = await client.GetResponseAsync(OracleResolver.BuildPrompt(visible, message), OracleResolver.Options(temperature), cancellationToken);
+            var verdict = OracleResolver.ParseVerdict(response, visible, warnings);
+            var reply = verdict.Kind == OracleVerdictKind.Hit ? visible.Reply(verdict.Keys) : null;
+            var nothingToSay = reply is { Keys.Count: 0, Hinted.Count: 0 };
+            if (nothingToSay)
+                warnings.Add($"oracle: the ask selected {verdict.Keys.Count} entries, over the sheet's limit of {visible.Limit}, and none of them has a brief — miss");
             return new JudgeResult
             {
-                Verdict = verdict.Kind,
-                Keys = verdict.Keys,
-                Answer = verdict.Kind == OracleVerdictKind.Hit ? answers.Compose(verdict.Keys) : null,
+                Verdict = nothingToSay ? OracleVerdictKind.Miss : verdict.Kind,
+                Keys = reply?.Keys ?? [],
+                Hinted = reply?.Hinted ?? [],
+                Answer = nothingToSay ? null : reply?.Text,
                 Raw = verdict.Raw,
                 Usage = response.Usage is { } u
                     ? new UsageInfo { Input = u.InputTokenCount, Output = u.OutputTokenCount, Total = u.TotalTokenCount }
