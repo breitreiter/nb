@@ -37,6 +37,7 @@ public sealed class ProgramEvaluator
     private readonly Func<string?, string?>? _defaultHarness;
     // Provider label (null = active) -> that entry's configured Temperature, for the oracle's side call.
     private readonly Func<string?, float?>? _temperatureFor;
+    private readonly Func<string?, int>? _maxOutputTokensFor;
     private bool _harnessNamed;
     // A provider/model directive since the last client build. The client is built at the
     // next run, not at the directive: `provider X` + `model Y` must mean X on Y whichever
@@ -89,9 +90,11 @@ public sealed class ProgramEvaluator
     /// retired or unknown name is refused before any model call.
     /// </param>
     public ProgramEvaluator(ConversationManager conversation, Func<string?, string?, IChatClient?> clientFactory, IList<string>? warnings = null,
-        Func<string?, string?>? defaultHarness = null, Func<string?, float?>? temperatureFor = null)
+        Func<string?, string?>? defaultHarness = null, Func<string?, float?>? temperatureFor = null,
+        Func<string?, int>? maxOutputTokensFor = null)
     {
         _temperatureFor = temperatureFor;
+        _maxOutputTokensFor = maxOutputTokensFor;
         _conversation = conversation;
         _clientFactory = clientFactory;
         _warnings = warnings ?? new List<string>();
@@ -396,6 +399,8 @@ public sealed class ProgramEvaluator
                 $"could not build a client for provider '{Provider ?? "(default)"}' model '{Model ?? "(default)"}'. " +
                 "The run is aborted rather than answered by the previously selected provider.");
         }
-        _conversation.SwitchProvider(client, Provider ?? _conversation.GetCurrentProvider());
+        // The output cap is the entry's, so it follows the switch.
+        _conversation.SwitchProvider(client, Provider ?? _conversation.GetCurrentProvider(),
+            maxOutputTokens: _maxOutputTokensFor?.Invoke(Provider));
     }
 }

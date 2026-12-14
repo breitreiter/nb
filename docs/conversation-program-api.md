@@ -320,7 +320,7 @@ turn, or an approval denial come back as `ExitReason`/`ExitCode`:
 | `ok` | 0 | A final answer was produced. |
 | `oracle_miss` | 0 | The model clearly asked the user for something the attached answer sheet does not cover. The run ended as it would have without an oracle; only the label differs. Read `Answer` for the question, then add the entry. |
 | `provider_error` | 2 | The provider/model failed mid-turn. |
-| `max_tool_calls` / `tool_error_limit` / `token_budget` / `time_budget` / `oracle_budget` | 3 | Aborted on a budget/limit (tool-call cap / repeated tool failure / token or wall-clock budget spent / answer-sheet resolutions exhausted). |
+| `max_tool_calls` / `tool_error_limit` / `token_budget` / `time_budget` / `oracle_budget` / `max_output` | 3 | Aborted on a budget/limit (tool-call cap / repeated tool failure / token or wall-clock budget spent / answer-sheet resolutions exhausted / a reply cut off at the entry's `MaxOutputTokens`). |
 | `approval_denied` | 4 | A tool needed approval and policy denied it. |
 | `cancelled` | 130 | The `CancellationToken` you passed to `RunAsync` was cancelled (below). |
 

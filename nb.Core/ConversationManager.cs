@@ -26,6 +26,7 @@ public class ConversationManager
     private int _maxToolCalls;
     private readonly double _compactionThreshold;
     private int _maxContextTokens;
+    private int _maxOutputTokens;
     private readonly float? _temperature;
     private readonly float? _presencePenalty;
 
@@ -131,7 +132,8 @@ public class ConversationManager
         int doomLoopThreshold = DoomLoopDetector.DefaultThreshold,
         bool doomLoopEnabled = true,
         long? tokenBudget = null,
-        long? wallClockBudgetMs = null)
+        long? wallClockBudgetMs = null,
+        int maxOutputTokens = ProviderConfigResolver.DefaultMaxOutputTokens)
     {
         _client = client;
         _mcpManager = mcpManager;
@@ -143,6 +145,7 @@ public class ConversationManager
         _verbose = verbose;
         _maxToolCalls = trustMode ? Math.Max(maxToolCalls, 50) : maxToolCalls;
         _maxContextTokens = maxContextTokens;
+        _maxOutputTokens = maxOutputTokens;
         _compactionThreshold = compactionThreshold;
         _temperature = temperature;
         _presencePenalty = presencePenalty;
@@ -171,11 +174,13 @@ public class ConversationManager
     /// <summary>Override the per-turn tool-call cap (the <c>budget tool_calls</c> directive). Wins over config and the trust-mode floor.</summary>
     public void SetMaxToolCalls(int max) => _maxToolCalls = Math.Max(0, max);
 
-    public void SwitchProvider(IChatClient newClient, string providerName, int maxContextTokens = DEFAULT_MAX_CONTEXT_TOKENS)
+    public void SwitchProvider(IChatClient newClient, string providerName, int maxContextTokens = DEFAULT_MAX_CONTEXT_TOKENS,
+        int? maxOutputTokens = null)
     {
         _client = newClient;
         _currentProviderName = providerName;
         _maxContextTokens = maxContextTokens;
+        if (maxOutputTokens is { } cap) _maxOutputTokens = cap;
         AnsiConsole.MarkupLine($"[{UIColors.SpectreSuccess}]✓ Switched to provider: {providerName}[/]");
     }
 
@@ -443,7 +448,7 @@ public class ConversationManager
         {
             var requestOptions = new ChatOptions()
             {
-                MaxOutputTokens = 10000,
+                MaxOutputTokens = _maxOutputTokens,
                 Temperature = _temperature,
                 PresencePenalty = _presencePenalty,
             };
@@ -820,6 +825,16 @@ public class ConversationManager
                 {
                     // Text was already streamed through MarkdownRenderer above.
                     Append(new AIChatMessage(ChatRole.Assistant, StripThinkBlocks(assistantMessage)), round, thinking: ThinkingOf(response.Messages));
+                }
+
+                // Cut off at the output cap: what it said is kept, and the turn did not
+                // finish. Ending "ok" would hand a half reply (or, from a thinking model
+                // that spent the cap thinking, none) to whoever answers next, and an
+                // answer sheet reads silence as a pause and says "go ahead" again.
+                if (response.FinishReason == ChatFinishReason.Length)
+                {
+                    AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]⚠ The reply reached the output cap ({_maxOutputTokens} tokens) and was cut off. A provider entry raises it with MaxOutputTokens.[/]");
+                    return Transcript.ExitReasons.MaxOutput;
                 }
 
                 // Pending-todos reminder: if the model tries to end the turn with

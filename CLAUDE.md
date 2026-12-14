@@ -173,6 +173,16 @@ Other:
 - Configuration is loaded from `appsettings.json`
 - MCP clients are initialized on startup and disposed on exit
 - Tool calling safety: Configurable max tool calls per message via `MaxToolCalls` in appsettings.json (default: 25)
+- **Claude 5 models spend the output cap on thinking.** They think by default (Opus 5.5
+  and Sonnet 5.5 can't turn it off), the thinking counts against `max_tokens`, and the API
+  returns it hidden. nb's cap is the entry's `MaxOutputTokens`, default 10000. Ask one for
+  a whole program under that default and it can think for all 10000 and send no text at
+  all. Before 2026-12-14 nb ended such a turn `ok` with nothing said, and an answer sheet
+  read the silence as a pause and said "go ahead" until its turns ran out. Found when the
+  grillme exam (`/srv/aiwork/exams/grillme`) lost two Sonnet stages that way. Now the turn
+  ends `max_output` (exit 3). Set `MaxOutputTokens` (e.g. 64000) on any entry that serves a
+  Claude 5 model, and read `max_output` as "raise the cap", not "the model failed". The
+  default stays low because some older models refuse a cap above their own limit.
 - **Stateless**: nb reads and writes no history file, so parallel runs in one directory
   don't interfere. Continuity is explicit — `--seed` prepends a captured transcript as
   premise. There is no per-directory conversation state.
@@ -382,7 +392,7 @@ The application uses an array-based provider configuration schema:
 ```
 - `ActiveProvider` - Selects which `ChatProviders` entry to use, by its `Name`
 - `ChatProviders` - Array of provider configurations
-- `Name` - Free-form label for the entry. This is what `ActiveProvider` and the `provider` directive select by, and what per-entry lookups (`MaxContextTokens`, `Temperature`, `EditToolStyle`) key off
+- `Name` - Free-form label for the entry. This is what `ActiveProvider` and the `provider` directive select by, and what per-entry lookups (`MaxContextTokens`, `MaxOutputTokens`, `Temperature`, `EditToolStyle`) key off
 - `Provider` (optional) - Name of the provider implementation backing the entry. Defaults to `Name`. Set it when several entries share one implementation — e.g. two `LocalLlm` servers on different ports:
   ```jsonc
   { "Name": "LocalCoder", "Provider": "LocalLlm", "Endpoint": "…:8081/v1", "Model": "qwen3-coder-next" },

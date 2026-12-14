@@ -267,7 +267,7 @@ public sealed class AcpServer
     {
         ExitReasons.ProviderError or ExitReasons.RateLimited => null,
         ExitReasons.MaxToolCalls or ExitReasons.ToolErrorLimit or ExitReasons.OracleBudget => "max_turn_requests",
-        ExitReasons.TokenBudget => "max_tokens",
+        ExitReasons.TokenBudget or ExitReasons.MaxOutput => "max_tokens",
         ExitReasons.Cancelled => "cancelled",
         _ => "end_turn",
     };

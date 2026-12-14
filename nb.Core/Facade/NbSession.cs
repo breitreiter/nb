@@ -27,7 +27,7 @@ public sealed class NbSession : IDisposable
     {
         _runtime = runtime;
         _warnings = warnings;
-        _evaluator = new ProgramEvaluator(runtime.Conversation, runtime.ClientFactory, warnings, runtime.DefaultHarnessFor, runtime.TemperatureFor);
+        _evaluator = new ProgramEvaluator(runtime.Conversation, runtime.ClientFactory, warnings, runtime.DefaultHarnessFor, runtime.TemperatureFor, runtime.MaxOutputTokensFor);
     }
 
     /// <summary>The run as it happens. Subscribe to <see cref="RunJournal.Written"/> to follow it live.</summary>

@@ -19,19 +19,30 @@ internal static class ProviderConfigResolver
         return null;
     }
 
-    public static int ResolveMaxContextTokens(IConfiguration config, string providerName)
+    public static int ResolveMaxContextTokens(IConfiguration config, string providerName) =>
+        ResolveProviderInt(config, providerName, "MaxContextTokens", 128000);
+
+    // A reply's output cap, thinking included. 10,000 is too small for a thinking model
+    // asked for a whole program, and too large for some older models, which refuse the
+    // request: so it is the entry's to raise, not a new default for every provider.
+    public const int DefaultMaxOutputTokens = 10000;
+
+    public static int ResolveMaxOutputTokens(IConfiguration config, string providerName) =>
+        ResolveProviderInt(config, providerName, "MaxOutputTokens", DefaultMaxOutputTokens);
+
+    // The entry's value, else the top-level key, else the default.
+    private static int ResolveProviderInt(IConfiguration config, string providerName, string key, int fallback)
     {
-        var providers = config.GetSection("ChatProviders").GetChildren();
-        foreach (var provider in providers)
+        foreach (var provider in config.GetSection("ChatProviders").GetChildren())
         {
             if (provider["Name"]?.Equals(providerName, StringComparison.OrdinalIgnoreCase) == true)
             {
-                if (int.TryParse(provider["MaxContextTokens"], out var providerTokens))
-                    return providerTokens;
+                if (int.TryParse(provider[key], out var providerValue))
+                    return providerValue;
                 break;
             }
         }
-        return int.TryParse(config["MaxContextTokens"], out var tokens) ? tokens : 128000;
+        return int.TryParse(config[key], out var value) ? value : fallback;
     }
 
     // Write both keys: most providers read "Model", but classic AzureOpenAI reads

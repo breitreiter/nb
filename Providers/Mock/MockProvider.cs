@@ -123,6 +123,22 @@ public class MockChatClient : IChatClient
         if (lastUserMessage.StartsWith("MOCK:model", StringComparison.OrdinalIgnoreCase))
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, _model ?? "(none)"));
 
+        // MOCK:length=<text> is a reply cut off at the output cap: the text so far, ended
+        // with finish reason length, as a provider says it when max_tokens runs out. A
+        // reply cut off before any text (a thinking model that spent the cap thinking)
+        // is MOCK:length= with nothing after it.
+        const string lengthPrefix = "MOCK:length=";
+        if (lastUserMessage.StartsWith(lengthPrefix, StringComparison.OrdinalIgnoreCase))
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, lastUserMessage[lengthPrefix.Length..]))
+            {
+                FinishReason = ChatFinishReason.Length,
+            };
+
+        // MOCK:maxout echoes the output cap the request asked for, so the cap a
+        // provider entry sets is observable end to end, across a provider switch.
+        if (lastUserMessage.StartsWith("MOCK:maxout", StringComparison.OrdinalIgnoreCase))
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, options?.MaxOutputTokens?.ToString() ?? "(none)"));
+
         // MOCK:loop=<name> <arg> scripts an UNTERMINATING tool call: it re-emits the
         // same call every round (scanning ALL user turns, so an injected loop/todo
         // reminder can't derail it), so the doom-loop / token / tool-call rails are
@@ -170,7 +186,7 @@ public class MockChatClient : IChatClient
         // (text and any function calls) so scripted tool calls survive the
         // streaming path — not just response.Text.
         var response = await GetResponseAsync(chatMessages, options, cancellationToken);
-        yield return new ChatResponseUpdate(ChatRole.Assistant, response.Messages[0].Contents);
+        yield return new ChatResponseUpdate(ChatRole.Assistant, response.Messages[0].Contents) { FinishReason = response.FinishReason };
 
         // MOCK:nousage / MOCK:partialusage reproduce what a proxy or gateway between nb
         // and the real provider does to the usage block — drops it entirely, or forwards

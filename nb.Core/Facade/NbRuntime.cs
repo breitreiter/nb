@@ -55,6 +55,9 @@ internal sealed class NbRuntime : IDisposable
     public float? TemperatureFor(string? providerLabel) =>
         ProviderConfigResolver.ResolveProviderFloat(_config, providerLabel ?? _config["ActiveProvider"] ?? "", "Temperature");
 
+    public int MaxOutputTokensFor(string? providerLabel) =>
+        ProviderConfigResolver.ResolveMaxOutputTokens(_config, providerLabel ?? _config["ActiveProvider"] ?? "");
+
     public string? DefaultHarnessFor(string? providerLabel) =>
         _optionHarness ?? HarnessRegistry.ConfiguredDefault(_config, providerLabel);
 
@@ -129,6 +132,7 @@ internal sealed class NbRuntime : IDisposable
 
         var maxToolCalls = int.TryParse(config["MaxToolCalls"], out var mtc) ? mtc : 25;
         var maxContextTokens = ProviderConfigResolver.ResolveMaxContextTokens(config, providerName);
+        var maxOutputTokens = ProviderConfigResolver.ResolveMaxOutputTokens(config, providerName);
         var compactionThreshold = double.TryParse(config["CompactionThreshold"], out var ct) ? ct : 0.75;
         var temperature = ProviderConfigResolver.ResolveProviderFloat(config, providerName, "Temperature");
         var presencePenalty = ProviderConfigResolver.ResolveProviderFloat(config, providerName, "PresencePenalty");
@@ -150,7 +154,7 @@ internal sealed class NbRuntime : IDisposable
             approval, providerName, options.Verbose, trust, maxToolCalls, maxContextTokens, compactionThreshold,
             temperature, presencePenalty,
             doomLoopThreshold: doomThreshold, doomLoopEnabled: doomEnabled, tokenBudget: tokenBudget,
-            wallClockBudgetMs: wallBudgetMs);
+            wallClockBudgetMs: wallBudgetMs, maxOutputTokens: maxOutputTokens);
 
         // Prices live on the entry, so the lookup is by entry label and resolved lazily:
         // a mid-program provider switch then charges at the new entry's price without the

@@ -24,6 +24,7 @@ public static class ExitReasons
     public const string TimeBudget = "time_budget";           // 3: run aborted — wall-clock budget exhausted
     public const string ApprovalDenied = "approval_denied";   // 4: approval required but policy denied
     public const string OracleBudget = "oracle_budget";       // 3: run aborted — oracle_turns exhausted
+    public const string MaxOutput = "max_output";             // 3: turn cut off — the reply reached the output cap
 
     /// <summary>
     /// The model clearly asked the user for information and the answer sheet had no
@@ -47,7 +48,7 @@ public static class ExitReasons
     {
         Ok or OracleMiss => 0,
         ProviderError => 2,
-        MaxToolCalls or ToolErrorLimit or TokenBudget or TimeBudget or RateLimited or OracleBudget => 3,
+        MaxToolCalls or ToolErrorLimit or TokenBudget or TimeBudget or RateLimited or OracleBudget or MaxOutput => 3,
         ApprovalDenied => 4,
         Cancelled => 130,
         _ => 0,

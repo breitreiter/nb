@@ -38,6 +38,12 @@ Per-entry fields worth knowing:
   `codex`, `qwen-code`) retired on 2026-10-28, and an entry still naming one is refused
   with the replacement; delete the field.
 - `MaxContextTokens`: set when a model's context window is non-standard.
+- `MaxOutputTokens`: the cap on one reply, thinking included; default 10000. A thinking
+  model asked for a long answer can spend all of 10000 thinking and say nothing, so
+  raise it for one (Claude 5 models take up to 128000; nb streams, so a large cap does
+  not time out). Some older models refuse a cap above their own limit, which is why the
+  default stays low. A reply that reaches the cap ends the run as `max_output` (exit 3),
+  with what it said kept.
 - `Temperature`: sent on every call for that entry, including the oracle's side call
   when the entry is the judge. Leave it unset on an entry for a Claude 5 model; those
   models reject the parameter.

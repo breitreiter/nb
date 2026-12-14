@@ -95,7 +95,7 @@ A high-contrast example (WCAG AAA on the standard Windows console background, #0
 | `0` | `ok` — a final answer was produced. Also `oracle_miss` — the model asked the user for something the attached answer sheet does not cover; the run ended as it would have without an oracle, only the label differs (§4.1, *On `oracle`*). |
 | `1` | Startup/config error (bad config, unparseable/invalid program, unassemblable engine, missing program/seed file) — emitted before any transcript. |
 | `2` | `provider_error` — the provider/model failed mid-turn. |
-| `3` | Aborted on a budget/limit — tool-call cap exhausted (`max_tool_calls`), a tool failed repeatedly (`tool_error_limit`), a token/wall-clock budget was spent (`token_budget` / `time_budget`), the provider throttled us past the retry budget (`rate_limited`), or the oracle's resolution budget ran out (`oracle_budget`). |
+| `3` | Aborted on a budget/limit — tool-call cap exhausted (`max_tool_calls`), a tool failed repeatedly (`tool_error_limit`), a token/wall-clock budget was spent (`token_budget` / `time_budget`), the provider throttled us past the retry budget (`rate_limited`), or the oracle's resolution budget ran out (`oracle_budget`), or a reply reached the provider entry's output cap and was cut off (`max_output`; see `MaxOutputTokens` in [providers](providers.md)). |
 | `4` | `approval_denied` — a tool needed approval and policy denied it. |
 | `130` | `cancelled` — the caller stopped the run. The bare CLI never produces it (a signal kills the process, with no trailer); a library host's token and, later, an ACP `session/cancel` do. |
 
@@ -690,7 +690,7 @@ A prompt's answer carries `stopReason`, the prompt's token `usage` (`inputTokens
 `outputTokens`, `totalTokens`), and nb's own reason in `_meta.nb.exit_reason`. The reasons
 map as: `ok`, `oracle_miss`, `time_budget`, `approval_denied` → `end_turn`;
 `max_tool_calls`, `tool_error_limit`, `oracle_budget` → `max_turn_requests`; `token_budget`
-→ `max_tokens`; `cancelled` → `cancelled`. `provider_error` and `rate_limited` are a run
+and `max_output` → `max_tokens`; `cancelled` → `cancelled`. `provider_error` and `rate_limited` are a run
 that failed rather than stopped, and are a JSON-RPC error whose `data.exit_reason` names
 which.
 
