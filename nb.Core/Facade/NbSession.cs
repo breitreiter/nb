@@ -81,8 +81,14 @@ public sealed class NbSession : IDisposable
         var journal = conversation.Journal;
         var events = journal.Events;
         var estimated = conversation.UsageIsEstimated;
+        var cache = conversation.CacheUsage;
         UsageInfo? usage = conversation.TotalUsage is { } u
-            ? new UsageInfo { Input = u.input, Output = u.output, Total = u.total, Estimated = estimated }
+            ? new UsageInfo
+            {
+                Input = u.input, Output = u.output, Total = u.total, Estimated = estimated,
+                CacheRead = cache.read > 0 ? cache.read : null,
+                CacheWrite = cache.write > 0 ? cache.write : null,
+            }
             : null;
         var warnings = new List<string>(_warnings);
         if (estimated)

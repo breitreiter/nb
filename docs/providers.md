@@ -44,6 +44,18 @@ Per-entry fields worth knowing:
   not time out). Some older models refuse a cap above their own limit, which is why the
   default stays low. A reply that reaches the cap ends the run as `max_output` (exit 3),
   with what it said kept.
+- `PromptCache` (Anthropic entries): `5m` (the default), `1h` or `off`. nb asks Anthropic
+  to cache the prompt at the end of the system prompt and at the end of each request, so
+  a tool loop re-reads its history at the cache price instead of buying it again every
+  round, and runs that share tools and system prompt share that prefix. The value is how
+  long an unread cache entry lives. `5m` suits anything whose requests start under five
+  minutes apart; `1h` costs twice as much to write (2x the input price against 1.25x)
+  and pays off only when gaps run longer, such as a tool that builds for ten minutes.
+  `off` sends no `cache_control`: use it behind a gateway that rejects the field, or for
+  one-shot prompts that never repeat, which would pay the write premium and read nothing
+  back. A prompt under the model's minimum (512 to 4096 tokens) is not cached and costs
+  nothing extra. The trailer's `usage.cache_read` and `usage.cache_write` say what
+  happened.
 - `Temperature`: sent on every call for that entry, including the oracle's side call
   when the entry is the judge. Leave it unset on an entry for a Claude 5 model; those
   models reject the parameter.

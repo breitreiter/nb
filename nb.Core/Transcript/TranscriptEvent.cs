@@ -385,6 +385,15 @@ public sealed record UsageInfo
     public long? Total { get; init; }
 
     /// <summary>
+    /// Input tokens the provider served from its prompt cache, and input tokens it wrote
+    /// to it. Both are parts of <see cref="Input"/>, not additions to it: what was billed
+    /// at the plain input price is <c>input - cache_read - cache_write</c>. Omitted when
+    /// zero, so a run that cached nothing has the trailer it always had.
+    /// </summary>
+    public long? CacheRead { get; init; }
+    public long? CacheWrite { get; init; }
+
+    /// <summary>
     /// True when the counts are nb's own size estimate rather than the provider's report
     /// — the provider (or something between nb and it) sent no usage. Emitted as
     /// <c>"estimated": true</c> and omitted otherwise, so a measured trailer is

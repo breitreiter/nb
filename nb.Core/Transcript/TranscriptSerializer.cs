@@ -183,6 +183,8 @@ public static class TranscriptSerializer
             if (u.Input is { } i) w.WriteNumber("input", i);
             if (u.Output is { } o) w.WriteNumber("output", o);
             if (u.Total is { } tot) w.WriteNumber("total", tot);
+            if (u.CacheRead is { } read) w.WriteNumber("cache_read", read);
+            if (u.CacheWrite is { } written) w.WriteNumber("cache_write", written);
             if (u.Estimated) w.WriteBoolean("estimated", true);
             w.WriteEndObject();
         }
@@ -366,6 +368,8 @@ public static class TranscriptSerializer
             Input = GetLong(u, "input"),
             Output = GetLong(u, "output"),
             Total = GetLong(u, "total"),
+            CacheRead = GetLong(u, "cache_read"),
+            CacheWrite = GetLong(u, "cache_write"),
             Estimated = u.TryGetProperty("estimated", out var est) && est.ValueKind == JsonValueKind.True,
         };
     }

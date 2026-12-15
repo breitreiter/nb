@@ -2,6 +2,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Anthropic;
 using Anthropic.Core;
+using Anthropic.Models.Messages;
 
 namespace nb.Providers;
 
@@ -45,6 +46,22 @@ public class AnthropicProvider : IChatClientProvider
         options.MaxRetries = 0;
 
         var anthropicClient = new AnthropicClient(options) { ApiKey = apiKey };
-        return anthropicClient.AsIChatClient(model);
+        var client = anthropicClient.AsIChatClient(model);
+        return PromptCache(config) is { } cacheControl
+            ? new PromptCachingChatClient(client, model, cacheControl)
+            : client;
     }
+
+    // On unless the entry says otherwise: a tool loop re-sends its whole history every
+    // round, and a cached read is a tenth of the price or less. "off" is for a gateway
+    // that rejects cache_control, or a one-shot workload that would only pay for writes.
+    private static CacheControlEphemeral? PromptCache(IConfiguration config) =>
+        (config["PromptCache"] ?? "5m").Trim().ToLowerInvariant() switch
+        {
+            "5m" => new CacheControlEphemeral(),
+            "1h" => new CacheControlEphemeral { Ttl = Ttl.Ttl1h },
+            "off" => null,
+            var other => throw new InvalidOperationException(
+                $"PromptCache must be \"5m\", \"1h\" or \"off\", not \"{other}\""),
+        };
 }

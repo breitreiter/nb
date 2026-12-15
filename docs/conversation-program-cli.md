@@ -562,7 +562,7 @@ what the model actually saw, and stripping it would change replay.
 {"type":"result","turn":null,"exit_reason":"ok","usage":{"input":10,"output":5,"total":15},"turns":1,"tool_calls":0,"duration_ms":151,"provider_ms":14,"provider":"Mock"}
 ```
 
-Fields: `exit_reason` (§2), `usage{input,output,total,estimated?}`, `turns`,
+Fields: `exit_reason` (§2), `usage{input,output,total,cache_read?,cache_write?,estimated?}`, `turns`,
 `tool_calls`, `duration_ms`, `provider_ms`, `provider`, `model`, `cost`?, `harness`?,
 `oracle_turns`? (how many halts an answer sheet serviced; omitted when zero),
 `program_sha256`, `nb_version`. `harness` is **omitted for nb's own surface**, which is
@@ -602,8 +602,12 @@ round-trip at the price in effect at that moment, so a program that switches pro
 mid-run is charged correctly rather than having its summed usage multiplied by the last
 entry's price. `cost` inherits `usage.estimated` — when usage is nb's size estimate the
 cost is an estimate too, with no second flag — so the warning below about not billing
-from an estimated trailer applies to it. Cache-read and reasoning tokens are not broken
-out in `usage` and price as plain input/output.
+from an estimated trailer applies to it. `usage.cache_read` and `usage.cache_write` are the
+parts of `input` the provider served from its prompt cache and wrote to it; both are
+omitted when zero. `cost` does not know about them yet: it prices all of `input` at the
+plain input price, so it overstates a run that read from the cache (a read bills at a
+tenth of that price or less) and slightly understates one that only wrote. Reasoning
+tokens are not broken out and price as output.
 
 `duration_ms` is wall time for the program — every `run`, model and tool alike. It
 excludes nb's own startup (config load, provider discovery, MCP connect attempts, order

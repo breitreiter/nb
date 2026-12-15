@@ -76,6 +76,8 @@ public class ConversationManager
     private Func<string, (double? Input, double? Output)>? _priceLookup;
 
     private long _sessionInputTokens;
+    private long _sessionCacheReadTokens;
+    private long _sessionCacheWriteTokens;
     private long _sessionOutputTokens;
     private long _sessionTotalTokens;
     private bool _sessionHadUsage;
@@ -306,6 +308,7 @@ public class ConversationManager
         if (client == null) return new ChatResponse();
         var response = await client.GetResponseAsync(messages, options, cancellationToken);
         var (input, output, total, _) = MeasureOrEstimateUsage(response, options.Tools);
+        NoteCacheUsage(response);
         ChargeCost(input, output);
         _sessionInputTokens += input;
         _sessionOutputTokens += output;
@@ -332,6 +335,12 @@ public class ConversationManager
     /// <summary>Summed token usage across the whole invocation (all runs, all tool-loop round-trips), or null if no run happened.</summary>
     public (long input, long output, long total)? TotalUsage =>
         _sessionHadUsage ? (_sessionInputTokens, _sessionOutputTokens, _sessionTotalTokens) : null;
+
+    /// <summary>
+    /// How much of <see cref="TotalUsage"/>'s input the provider served from its prompt
+    /// cache, and how much it wrote to it. Both are already counted in the input total.
+    /// </summary>
+    public (long read, long write) CacheUsage => (_sessionCacheReadTokens, _sessionCacheWriteTokens);
 
     /// <summary>
     /// True when <see cref="TotalUsage"/> includes counts the provider never reported —
@@ -533,6 +542,7 @@ public class ConversationManager
             // to write a carve-out. The guess is flagged all the way out to the trailer so
             // it is never passed off as a measurement.
             var (roundInput, roundOutput, roundTotal, estimated) = MeasureOrEstimateUsage(response, requestOptions.Tools);
+            NoteCacheUsage(response);
             var roundCost = ChargeCost(roundInput, roundOutput);
             var round = new RoundMetrics(_rounds++, roundInput, roundOutput, roundTotal, estimated, GetCurrentModel(), roundCost);
             _sessionInputTokens += roundInput;
@@ -992,6 +1002,17 @@ public class ConversationManager
         long estOutput = EstimateTokens(response.Messages);
         NoteUsageEstimated();
         return (estInput, estOutput, estInput + estOutput, true);
+    }
+
+    // Cache reads are a Microsoft.Extensions.AI field, so any provider can report them.
+    // Writes have no field of their own; the Anthropic adapter puts them in
+    // AdditionalCounts under its SDK's property name.
+    private void NoteCacheUsage(ChatResponse response)
+    {
+        if (response.Usage is not { } usage) return;
+        _sessionCacheReadTokens += usage.CachedInputTokenCount ?? 0;
+        if (usage.AdditionalCounts?.TryGetValue("CacheCreationInputTokens", out var written) == true)
+            _sessionCacheWriteTokens += written;
     }
 
     private void NoteUsageEstimated()
