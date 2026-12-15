@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Diagnostics;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -8,6 +9,7 @@ namespace nb.Tests;
 // The retry wrapper is what stands between a transient gateway throttle and a dead
 // run that has already paid for 40 turns of tool calls. These tests keep the timing
 // knobs tiny (1s cap, ~2s budget) so the real waits stay in the test's patience.
+[Collection(WallClockCollection.Name)]
 public class RetryingChatClientTests
 {
     // Monotonic, as the pacer measures: the wall clock can step mid-test.
@@ -122,10 +124,11 @@ public class RetryingChatClientTests
         var client = Wrap(inner, ("RetryMaxDelaySeconds", "1"), ("RetryBudgetSeconds", "30"));
 
         await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")]);
-        var afterFirstTurn = Now;
         await client.GetResponseAsync([new ChatMessage(ChatRole.User, "again")]);
 
-        var gap = inner.CallTimes[^1] - afterFirstTurn;
+        // From the request before it, not from when the first turn's await resumed here:
+        // on a busy runner that resumption came 350-500ms late, and the pace had run out.
+        var gap = inner.CallTimes[^1] - inner.CallTimes[^2];
         Assert.True(gap > TimeSpan.FromMilliseconds(200), $"second turn was not paced (gap {gap.TotalMilliseconds:0}ms)");
     }
 
@@ -155,6 +158,54 @@ public class RetryingChatClientTests
 
         for (var i = 0; i < 4; i++)
             await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")]);
+
+        for (var i = 1; i < inner.CallTimes.Count; i++)
+        {
+            var gap = inner.CallTimes[i] - inner.CallTimes[i - 1];
+            Assert.True(gap >= TimeSpan.FromMilliseconds(250), $"call {i} came {gap.TotalMilliseconds:0}ms after the previous one");
+        }
+    }
+
+    // A host with a SynchronizationContext (xunit's own, on a two-core CI runner) resumes
+    // every await through a queue, and a busy queue holds a continuation for hundreds of
+    // milliseconds. Whichever resumption is held, the gap between requests is measured
+    // from when the previous one went out — not from an earlier point in the same call.
+    private sealed class OneSlowPost(int slowPost, TimeSpan lag, StrongBox<int>? posts = null) : SynchronizationContext
+    {
+        private readonly StrongBox<int> _posts = posts ?? new StrongBox<int>();
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            var slow = Interlocked.Increment(ref _posts.Value) == slowPost;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                if (slow) Thread.Sleep(lag);
+                // A different instance each time, as xunit's worker context differs from the
+                // one a test captured: no resumption is ever run inline as "already here".
+                SetSynchronizationContext(new OneSlowPost(slowPost, lag, _posts));
+                d(state);
+            });
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public async Task MinRequestInterval_HoldsWhenAResumptionIsHeldUp(int slowPost)
+    {
+        var inner = new ThrottlingChatClient(failures: 0);
+        var client = Wrap(inner, ("MinRequestIntervalMs", "300"));
+
+        await Task.Run(async () =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new OneSlowPost(slowPost, TimeSpan.FromMilliseconds(250)));
+            for (var i = 0; i < 3; i++)
+                await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")]);
+        });
 
         for (var i = 1; i < inner.CallTimes.Count; i++)
         {
@@ -195,6 +246,7 @@ public class RetryingChatClientTests
 // bugs/Rate_Limit_Exhaustion_Hides_Its_Own_Cause.md
 // ---------------------------------------------------------------------------
 
+[Collection(WallClockCollection.Name)]
 public class RetryBudgetAccountingTests
 {
     private static IChatClient Wrap(IChatClient inner, params (string Key, string Value)[] settings)

@@ -323,6 +323,7 @@ internal sealed class RetryingChatClient : DelegatingChatClient
                 paced += await PaceAsync(cancellationToken);
                 try
                 {
+                    MarkSent();
                     var response = await base.GetResponseAsync(messages, options, cancellationToken);
                     OnSucceeded();
                     return response;
@@ -356,6 +357,7 @@ internal sealed class RetryingChatClient : DelegatingChatClient
             paced += pacedNow;
             _clock?.Add(pacedNow);
 
+            MarkSent();
             var enumerator = base.GetStreamingResponseAsync(messages, options, cancellationToken)
                 .GetAsyncEnumerator(cancellationToken);
 
@@ -478,22 +480,27 @@ internal sealed class RetryingChatClient : DelegatingChatClient
 
         if (wait <= TimeSpan.Zero) return TimeSpan.Zero;
         await Task.Delay(wait, cancellationToken);
+        return Stopwatch.GetElapsedTime(started);
+    }
 
-        // Task.Delay can overshoot by seconds on a loaded machine. Measuring the next
-        // gap from the slot rather than from when this request actually went out would
-        // let it fire immediately — seen on CI as a 0ms gap under a 300ms floor.
-        await _paceGate.WaitAsync(cancellationToken);
+    // Called with nothing awaited between it and the request. The slot PaceAsync claimed
+    // is when the request was due; this is when it went out, and the next gap is measured
+    // from here. Task.Delay overshoots by seconds on a loaded machine, and under a
+    // SynchronizationContext the caller is resumed through a queue after PaceAsync
+    // returns, so stamping inside PaceAsync still let the next request fire early: CI,
+    // on two cores under xunit's context, saw 118ms under a 300ms floor.
+    private void MarkSent()
+    {
+        _paceGate.Wait();
         try
         {
             var now = Now;
-            if (now > _lastRequest) _lastRequest = now;
+            if (_lastRequest is not { } last || now > last) _lastRequest = now;
         }
         finally
         {
             _paceGate.Release();
         }
-
-        return Stopwatch.GetElapsedTime(started);
     }
 
     // A throttle doubles the pace (from a 1s start, capped at the single-backoff cap);
