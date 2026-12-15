@@ -8,7 +8,7 @@ library (`nb.Core` → `Nb.RunAsync`). Pluggable AI providers, MCP integration.
 
 ## Key Technologies
 - **Language**: C# (.NET)
-- **UI Framework**: Spectre.Console for terminal UI
+- **Console output**: Spectre.Console (stderr chrome; the REPL that drove most of it is gone)
 - **AI Integration**: Microsoft.Extensions.AI with pluggable provider architecture
 - **Architecture**: a stateless conversation-program evaluator (nb.Core engine + a thin CLI Exe), pluggable provider plugins, MCP integration
 
@@ -58,6 +58,12 @@ a stale binary. Run `dotnet build` first whenever provider code changed.
 **model-visible strings** — refusal text, exit reasons, trailer fields — so any change to
 what nb says to a model can pass the unit suite and still break CI. Run both before
 calling a change done.
+
+The other workflow, `.github/workflows/ci.yml`, builds and tests in **Release**, and it
+fails more often than `test.yml` does, usually on a timing race. A test that asserts on
+elapsed time belongs in `WallClockCollection`. To shake out a suspected race locally,
+pin the run to one core (`taskset -c 0 dotnet test …`); it widens windows a busy
+workstation never opens.
 
 ## Reporting a bug: GitHub issues, not `bugs/`
 
@@ -110,7 +116,7 @@ what taught you where the assertion goes.
   that it is not a reproduction.
 - It's a race. A genuinely red test for a concurrency bug is flaky by construction; a
   serialising workaround plus a comment beats a test that fails 3% of the time
-  (`nb.Tests/ConsoleBoundCollection.cs`).
+  (`nb.Tests/WallClockCollection.cs`).
 - **You'd likely have to rewrite the test as you learn the fix.** A test you rewrite to
   match what you built records a guess, not a fact, and it destroys the whole point of
   writing it first. If the assertion isn't yet obvious, build first and test after.
@@ -258,6 +264,8 @@ Cross-platform file tools that don't require shell access. All read-only tools a
 - `nb.Core/Shell/FindFilesTool.cs` - Glob-based file discovery using `Microsoft.Extensions.FileSystemGlobbing`
 - `nb.Core/Shell/GrepTool.cs` - Regex content search across files (supports content and files_with_matches output modes)
 - `nb.Core/Shell/ListDirTool.cs` - Lightweight directory listing (files and subdirectories)
+- `nb.Core/Shell/ApplyPatchTool.cs` - `apply_patch`, advertised instead of `edit_file`/`write_file` when the entry sets `EditToolStyle: ApplyPatch`
+- `nb.Core/Shell/FetchUrlTool.cs` / `SearchWebTool.cs` - Web fetch and search
 - `nb.Core/Shell/FileReadTracker.cs` - Tracks file reads; enforces read-before-edit/write and detects external modifications
 
 **Auto-skipped directories:** `.git`, `node_modules`, `bin`, `obj`, `.vs`, `__pycache__`, `.venv`, `venv`, `.idea`, `dist`, `build`, `.next`, `.nuget`
@@ -344,12 +352,8 @@ effect can usually reach it by another command. They are recorded refusals.
 **Files:**
 - `nb.Core/Shell/TrustSandbox.cs` - Static `IsPathTrusted` / `IsPathTrustedRelative` methods
 
-## Coding Conventions
-- Follow existing C# conventions in the codebase
-- Use Spectre.Console markup for colored terminal output
-- Handle exceptions gracefully with user-friendly error messages
-
 ## Development Best Practices
+- Follow existing C# conventions in the codebase; Spectre.Console markup for colored console output
 - Documentation lives in `docs/`; the README is the front door and stays short. A new
   feature or directive gets its paragraph in `docs/conversation-program-cli.md` (or the
   relevant `docs/` page: providers, mcp, testing, distribution). The README changes only
@@ -357,18 +361,9 @@ effect can usually reach it by another command. They are recorded refusals.
   in the README; link to it
 - Ask before adding an interface, unless there is an immediate, obvious reason to do so. Don't create new interfaces for "future flexibility."
 - Avoid building DI scaffolding unless you're working with a library or package that expects you to use DI.
-
-## Feature Documents
-- `Features/` contains design docs for planned and implemented features
-- These capture intent and reasoning, not current behavior - don't update them to match code
-- When implementing: update Status to "Implemented", add PR link
-- When revising significantly: add a "Revisions" section, don't rewrite history
-
-## Architecture Notes
-- **Microsoft.Extensions.AI Integration**: Uses modern AI abstractions with IChatClient interface for provider independence
-- **Provider Abstraction**: LLM interactions isolated through pluggable provider system for easy swapping between AI services
-- **Safety Mechanisms**: Max tool calls per message, parameter validation, graceful error handling
-- **Clean Type System**: Uses Microsoft.Extensions.AI types (ChatMessage, ChatOptions, ChatResponse) throughout
+- Design docs in `plans/` capture intent and reasoning, not current behavior: don't rewrite
+  them to match code. When implementing one, mark its status; when revising one
+  significantly, add a "Revisions" section rather than rewriting history
 
 ## Configuration Schema
 The application uses an array-based provider configuration schema:
@@ -385,14 +380,16 @@ The application uses an array-based provider configuration schema:
     {
       "Name": "Anthropic",
       "ApiKey": "...",
-      "Model": "claude-3-7-sonnet"
+      "Model": "claude-sonnet-5-5",
+      "MaxOutputTokens": 64000
     }
   ]
 }
 ```
 - `ActiveProvider` - Selects which `ChatProviders` entry to use, by its `Name`
 - `ChatProviders` - Array of provider configurations
-- `Name` - Free-form label for the entry. This is what `ActiveProvider` and the `provider` directive select by, and what per-entry lookups (`MaxContextTokens`, `MaxOutputTokens`, `Temperature`, `EditToolStyle`) key off
+- `Name` - Free-form label for the entry. This is what `ActiveProvider` and the `provider` directive select by, and what per-entry lookups (`MaxContextTokens`, `MaxOutputTokens`, `Temperature`, `PresencePenalty`, `EditToolStyle`) key off. A `provider` directive switches all of them to the new entry's values; one the new entry doesn't set is sent as nothing, not carried over (issue #11)
+- `PromptCache` (Anthropic only) - `5m` (default), `1h` or `off`. See `docs/providers.md`
 - `Provider` (optional) - Name of the provider implementation backing the entry. Defaults to `Name`. Set it when several entries share one implementation — e.g. two `LocalLlm` servers on different ports:
   ```jsonc
   { "Name": "LocalCoder", "Provider": "LocalLlm", "Endpoint": "…:8081/v1", "Model": "qwen3-coder-next" },
@@ -403,12 +400,7 @@ The application uses an array-based provider configuration schema:
 - `Harness` (optional, per-entry or top-level) - Only `nb` is accepted, and it is the default when nothing names one. A retired costume name (`claude-code`, `codex`, `qwen-code`) in a program or config is refused before any model call with the redirect (`HarnessRegistry.Refusal`). Test configs and eval fixtures that still say `"Harness": "nb"` are fine
 - `EditToolStyle` (optional, per-provider) - Selects the file-edit tool surface exposed to the model. `EditReplace` (default) advertises `edit_file` + `write_file`; `ApplyPatch` advertises `apply_patch` instead. Mutually exclusive — GPT-family models tend to confuse the two surfaces, so pick one; set `ApplyPatch` for GPT-family models. It affects *advertisement only*: every edit tool is always constructed. Deprecated 2026-08-15 in favour of the codex costume and un-deprecated when the costumes retired. The plumbing lives in `NbRuntime.BuildAsync` → `NbHarness.ApplyPatchStyle`.
 
-## Important Workflow Reminders
-- When changing the structure of appsettings.json make sure to update appsettings.example.json
-
-## Debugging Strategies
-- When resolving code compilation problems, before attempting to refactor, check to see if the project is missing a dependency
-- Don't add nuget packages or attempt to alter/update the version of an installed package by modifying csproj files
+When the structure of appsettings.json changes, update `appsettings.example.json` with it.
 
 ## Project substrate (managed by `imp init`)
 
