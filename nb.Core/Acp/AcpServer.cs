@@ -42,6 +42,10 @@ public sealed class AcpServer
     private NbSession? _session;
     private string? _sessionId;
     private Task? _prompt;
+    // Set once the running prompt's response is decided, just before it is written. The
+    // task outlives the write by a moment, and a client may send its next prompt the
+    // instant it reads the response: that prompt waits for the task, it is not refused.
+    private volatile bool _promptAnswered;
     private CancellationTokenSource? _promptCts;
     private readonly HashSet<string> _deniedCalls = new();
     private readonly HashSet<string> _warningsShown = new();
@@ -135,7 +139,7 @@ public sealed class AcpServer
                 await NewSessionAsync(id, @params);
                 break;
             case "session/prompt":
-                StartPrompt(id, @params);
+                await StartPromptAsync(id, @params);
                 break;
             default:
                 SendError(id, MethodNotFound, $"nb does not implement '{method}'.");
@@ -196,17 +200,21 @@ public sealed class AcpServer
         SendResult(id, new JsonObject { ["sessionId"] = _sessionId });
     }
 
-    private void StartPrompt(JsonNode id, JsonObject @params)
+    private async Task StartPromptAsync(JsonNode id, JsonObject @params)
     {
         if (_session is null || !SessionMatches(@params))
         {
             SendError(id, InvalidParams, "unknown sessionId; call session/new first.");
             return;
         }
-        if (_prompt is { IsCompleted: false })
+        if (_prompt is { IsCompleted: false } running)
         {
-            SendError(id, InvalidRequest, "a prompt is already running in this session.");
-            return;
+            if (!_promptAnswered)
+            {
+                SendError(id, InvalidRequest, "a prompt is already running in this session.");
+                return;
+            }
+            await running;
         }
         if (ToMessage(@params["prompt"] as JsonArray) is not { } prompt)
         {
@@ -217,10 +225,17 @@ public sealed class AcpServer
         _promptCts?.Dispose();
         _promptCts = new CancellationTokenSource();
         var token = _promptCts.Token;
-        _prompt = Task.Run(() => PromptAsync(id, prompt, token));
+        _promptAnswered = false;
+        _prompt = Task.Run(async () =>
+        {
+            var respond = await PromptAsync(id, prompt, token);
+            _promptAnswered = true;
+            respond();
+        });
     }
 
-    private async Task PromptAsync(JsonNode id, ChatMessage prompt, CancellationToken token)
+    // Returns the response to send, not yet sent: the caller marks the prompt answered first.
+    private async Task<Action> PromptAsync(JsonNode id, ChatMessage prompt, CancellationToken token)
     {
         var session = _session!;
         var before = session.Result().Usage;
@@ -230,14 +245,12 @@ public sealed class AcpServer
         }
         catch (Exception ex) when (ex is TranscriptFormatException or McpServerUnavailableException or ProviderUnavailableException)
         {
-            SendError(id, InternalError, ex.Message);
-            return;
+            return () => SendError(id, InternalError, ex.Message);
         }
         catch (Exception ex)
         {
             _log.WriteLine($"acp: the prompt failed: {ex}");
-            SendError(id, InternalError, ex.Message);
-            return;
+            return () => SendError(id, InternalError, ex.Message);
         }
 
         var result = session.Result();
@@ -248,14 +261,11 @@ public sealed class AcpServer
         var reason = result.ExitReason;
         var meta = new JsonObject { ["nb"] = new JsonObject { ["exit_reason"] = reason } };
         if (StopReason(reason) is not { } stop)
-        {
-            SendError(id, InternalError, $"the run ended {reason}.", new JsonObject { ["exit_reason"] = reason });
-            return;
-        }
+            return () => SendError(id, InternalError, $"the run ended {reason}.", new JsonObject { ["exit_reason"] = reason });
         var response = new JsonObject { ["stopReason"] = stop };
         if (Delta(before, result.Usage) is { } usage) response["usage"] = usage;
         response["_meta"] = meta;
-        SendResult(id, response);
+        return () => SendResult(id, response);
     }
 
     /// <summary>

@@ -80,6 +80,25 @@ public class AcpServerTests
         Assert.Equal(0, (long)second["result"]!["usage"]!["totalTokens"]!);
     }
 
+    // The server wrote a prompt's response a moment before its task finished, and refused
+    // a prompt that arrived in between as "already running". A client that sends the next
+    // prompt the instant it reads the response lands there: on one core 394 of 400 did,
+    // and CI's runner lost TwoPrompts_ShareTheSessionsBudgets to it. With cores to spare
+    // the window rarely opens, so this passing proves little on a workstation; pinned to
+    // one core (taskset -c 0) it was red before the fix.
+    [Fact]
+    public async Task APromptSentTheInstantTheLastOneIsAnswered_IsNotRefused()
+    {
+        await using var client = new Client(Server([]));
+        var session = await client.NewSession();
+
+        for (var i = 0; i < 100; i++)
+        {
+            var reply = await client.Prompt(session, "hello");
+            Assert.True(reply["result"] is not null, reply.ToJsonString());
+        }
+    }
+
     // The client's think time between prompts is not the run's.
     [Fact]
     public async Task TheWallBudget_DoesNotRunBetweenPrompts()
