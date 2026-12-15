@@ -35,9 +35,10 @@ public sealed class ProgramEvaluator
     // per turn by TranscriptLoader.ToHistory, the same path a seed takes.
     private readonly List<TranscriptEvent> _turnBuffer = new();
     private readonly Func<string?, string?>? _defaultHarness;
-    // Provider label (null = active) -> that entry's configured Temperature, for the oracle's side call.
+    // Provider label (null = active) -> that entry's configured Temperature, for a provider switch and the oracle's side call.
     private readonly Func<string?, float?>? _temperatureFor;
     private readonly Func<string?, int>? _maxOutputTokensFor;
+    private readonly Func<string?, float?>? _presencePenaltyFor;
     private bool _harnessNamed;
     // A provider/model directive since the last client build. The client is built at the
     // next run, not at the directive: `provider X` + `model Y` must mean X on Y whichever
@@ -91,8 +92,9 @@ public sealed class ProgramEvaluator
     /// </param>
     public ProgramEvaluator(ConversationManager conversation, Func<string?, string?, IChatClient?> clientFactory, IList<string>? warnings = null,
         Func<string?, string?>? defaultHarness = null, Func<string?, float?>? temperatureFor = null,
-        Func<string?, int>? maxOutputTokensFor = null)
+        Func<string?, int>? maxOutputTokensFor = null, Func<string?, float?>? presencePenaltyFor = null)
     {
+        _presencePenaltyFor = presencePenaltyFor;
         _temperatureFor = temperatureFor;
         _maxOutputTokensFor = maxOutputTokensFor;
         _conversation = conversation;
@@ -399,8 +401,10 @@ public sealed class ProgramEvaluator
                 $"could not build a client for provider '{Provider ?? "(default)"}' model '{Model ?? "(default)"}'. " +
                 "The run is aborted rather than answered by the previously selected provider.");
         }
-        // The output cap is the entry's, so it follows the switch.
+        // The output cap and sampling settings are the entry's, so they follow the switch.
         _conversation.SwitchProvider(client, Provider ?? _conversation.GetCurrentProvider(),
-            maxOutputTokens: _maxOutputTokensFor?.Invoke(Provider));
+            maxOutputTokens: _maxOutputTokensFor?.Invoke(Provider),
+            temperature: _temperatureFor?.Invoke(Provider),
+            presencePenalty: _presencePenaltyFor?.Invoke(Provider));
     }
 }

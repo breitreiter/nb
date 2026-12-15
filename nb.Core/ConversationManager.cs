@@ -27,8 +27,8 @@ public class ConversationManager
     private readonly double _compactionThreshold;
     private int _maxContextTokens;
     private int _maxOutputTokens;
-    private readonly float? _temperature;
-    private readonly float? _presencePenalty;
+    private float? _temperature;
+    private float? _presencePenalty;
 
     private static readonly System.Text.RegularExpressions.Regex ThinkBlockRegex =
         new(@"<think>([\s\S]*?)</think>", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -176,13 +176,17 @@ public class ConversationManager
     /// <summary>Override the per-turn tool-call cap (the <c>budget tool_calls</c> directive). Wins over config and the trust-mode floor.</summary>
     public void SetMaxToolCalls(int max) => _maxToolCalls = Math.Max(0, max);
 
+    // Temperature and presence penalty are the new entry's or nothing: a null here means
+    // the entry sets none, not "keep the last entry's" (issue #11).
     public void SwitchProvider(IChatClient newClient, string providerName, int maxContextTokens = DEFAULT_MAX_CONTEXT_TOKENS,
-        int? maxOutputTokens = null)
+        int? maxOutputTokens = null, float? temperature = null, float? presencePenalty = null)
     {
         _client = newClient;
         _currentProviderName = providerName;
         _maxContextTokens = maxContextTokens;
         if (maxOutputTokens is { } cap) _maxOutputTokens = cap;
+        _temperature = temperature;
+        _presencePenalty = presencePenalty;
         AnsiConsole.MarkupLine($"[{UIColors.SpectreSuccess}]✓ Switched to provider: {providerName}[/]");
     }
 

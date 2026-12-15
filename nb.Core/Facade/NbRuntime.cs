@@ -55,6 +55,9 @@ internal sealed class NbRuntime : IDisposable
     public float? TemperatureFor(string? providerLabel) =>
         ProviderConfigResolver.ResolveProviderFloat(_config, providerLabel ?? _config["ActiveProvider"] ?? "", "Temperature");
 
+    public float? PresencePenaltyFor(string? providerLabel) =>
+        ProviderConfigResolver.ResolveProviderFloat(_config, providerLabel ?? _config["ActiveProvider"] ?? "", "PresencePenalty");
+
     public int MaxOutputTokensFor(string? providerLabel) =>
         ProviderConfigResolver.ResolveMaxOutputTokens(_config, providerLabel ?? _config["ActiveProvider"] ?? "");
 
