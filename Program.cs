@@ -299,7 +299,7 @@ public class Program
         var trailer = result.Trailer();
         // Written before stdout's trailer, so a reader that sees the run end finds the file.
         if (_trajectoryFile is not null)
-            File.WriteAllText(_trajectoryFile, AtifWriter.Serialize(AtifWriter.Write(result.Journal, trailer)));
+            File.WriteAllText(_trajectoryFile, AtifWriter.Serialize(result.Trajectory()));
         if (mode == "porcelain") EmitPorcelain(result.Events, trailer);
         else EmitJsonl(result.Events, trailer);
     }

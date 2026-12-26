@@ -11,6 +11,9 @@ namespace nb;
 /// </summary>
 public sealed record RunResult
 {
+    /// <summary>The session's id (<see cref="NbSession.Id"/>): the trajectory's <c>session_id</c>.</summary>
+    public required string SessionId { get; init; }
+
     /// <summary>The completed conversation as transcript events (no trailer).</summary>
     public required IReadOnlyList<TranscriptEvent> Events { get; init; }
 
@@ -116,5 +119,5 @@ public sealed record RunResult
         (long)Duration.TotalMilliseconds, (long)ProviderTime.TotalMilliseconds, Model, ProgramSha256, NbVersion, Cost);
 
     /// <summary>The run as an ATIF trajectory (<see cref="AtifWriter"/>), what <c>--trajectory</c> writes.</summary>
-    public System.Text.Json.Nodes.JsonObject Trajectory() => AtifWriter.Write(Journal, Trailer());
+    public System.Text.Json.Nodes.JsonObject Trajectory() => AtifWriter.Write(Journal, Trailer(), SessionId);
 }

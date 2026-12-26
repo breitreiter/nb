@@ -13,7 +13,7 @@ namespace nb.Tests;
 /// </summary>
 public class AtifWriterTests
 {
-    private static readonly HashSet<string> TopKeys = ["schema_version", "agent", "steps", "final_metrics", "extra"];
+    private static readonly HashSet<string> TopKeys = ["schema_version", "session_id", "agent", "steps", "final_metrics", "extra"];
     private static readonly HashSet<string> StepKeys =
         ["step_id", "timestamp", "source", "message", "model_name", "reasoning_content", "tool_calls", "observation", "metrics", "llm_call_count", "extra"];
     private static readonly HashSet<string> AgentOnly = ["model_name", "reasoning_content", "tool_calls", "metrics", "llm_call_count"];
@@ -68,6 +68,11 @@ public class AtifWriterTests
         Assert.Equal("nb", (string)t["agent"]!["name"]!);
         Assert.DoesNotContain("+", (string)t["agent"]!["version"]!);
         Assert.Equal("ok", (string)t["extra"]!["result"]!["exit_reason"]!);
+
+        // The run's id, and the same one however often the trajectory is written.
+        Assert.Matches("^nb-[0-9a-f]{32}$", result.SessionId);
+        Assert.Equal(result.SessionId, (string)t["session_id"]!);
+        Assert.Equal(result.SessionId, (string)result.Trajectory()["session_id"]!);
     }
 
     [Fact]
@@ -81,7 +86,7 @@ public class AtifWriterTests
         journal.Append(new ChatMessage(ChatRole.User, "prod"), oracle: new OracleAnswer(["env"], "env", []));
         journal.Append(new ChatMessage(ChatRole.Assistant, "nb's own note"));
 
-        var t = AtifWriter.Write(journal.Entries, TranscriptMapper.ResultTrailer(journal.Events, nbVersion: "1.2.3+abc", model: "m"));
+        var t = AtifWriter.Write(journal.Entries, TranscriptMapper.ResultTrailer(journal.Events, nbVersion: "1.2.3+abc", model: "m"), "nb-test");
         AssertWellFormed(t);
         var steps = t["steps"]!.AsArray().Select(s => s!.AsObject()).ToList();
 
@@ -120,7 +125,7 @@ public class AtifWriterTests
         foreach (var e in events)
         {
             var entry = new JournalEntry(e, DateTimeOffset.UtcNow, null);
-            try { AtifWriter.Write([entry], new ResultEvent { ExitReason = "ok" }); }
+            try { AtifWriter.Write([entry], new ResultEvent { ExitReason = "ok" }, "nb-test"); }
             catch (InvalidOperationException ex) when (ex.Message.Contains("no ATIF mapping")) { Assert.Fail(ex.Message); }
             catch (Exception) { } // an uninitialized event may not serialize; only a missing mapping fails here
         }
@@ -129,6 +134,7 @@ public class AtifWriterTests
     private static void AssertWellFormed(JsonObject t)
     {
         Assert.Equal(AtifWriter.SchemaVersion, (string)t["schema_version"]!);
+        Assert.False(string.IsNullOrEmpty((string?)t["session_id"]));
         Assert.Subset(TopKeys, t.Select(p => p.Key).ToHashSet());
         Assert.Subset(TopExtra, Keys(t["extra"]));
         Assert.Subset(MetricsExtra, Keys(t["final_metrics"]?["extra"]));

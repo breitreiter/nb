@@ -30,6 +30,12 @@ public sealed class NbSession : IDisposable
         _evaluator = new ProgramEvaluator(runtime.Conversation, runtime.ClientFactory, warnings, runtime.DefaultHarnessFor, runtime.TemperatureFor, runtime.MaxOutputTokensFor, runtime.PresencePenaltyFor);
     }
 
+    /// <summary>
+    /// What names this session: made once, when it starts. It is the ATIF trajectory's
+    /// <c>session_id</c> however often the file is rewritten, and ACP's <c>sessionId</c>.
+    /// </summary>
+    public string Id { get; } = $"nb-{Guid.NewGuid():N}";
+
     /// <summary>The run as it happens. Subscribe to <see cref="RunJournal.Written"/> to follow it live.</summary>
     public RunJournal Journal => _runtime.Conversation.Journal;
 
@@ -107,6 +113,7 @@ public sealed class NbSession : IDisposable
 
         return new RunResult
         {
+            SessionId = Id,
             Events = events,
             Journal = journal.Entries.ToList(),
             Answer = TranscriptMapper.LastAnswer(events),

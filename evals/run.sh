@@ -785,10 +785,10 @@ TRAJ_PROGS=(
     "run MOCK:response=<think>weigh it</think>hi"
 )
 for i in "${!TRAJ_PROGS[@]}"; do
-    name="trajectory: program $i writes ATIF-v1.7 carrying the JSONL's trailer"
+    name="trajectory: program $i writes ATIF-v1.7 with a session_id, carrying the JSONL's trailer"
     jsonl=$(cd "$NB_DIR" && printf '%s\n' "${TRAJ_PROGS[$i]}" | "$NB" --config "$MOCK_CONFIG" --trajectory "$TRAJ_DIR/$i.json" - 2>/dev/null)
     want=$(printf '%s\n' "$jsonl" | jq -c 'select(.type=="result")|.exit_reason')
-    got=$(jq -c 'if .schema_version=="ATIF-v1.7" then .extra.result.exit_reason else "wrong schema_version" end' "$TRAJ_DIR/$i.json" 2>&1)
+    got=$(jq -c 'if .schema_version!="ATIF-v1.7" then "wrong schema_version" elif (.session_id // "" | test("^nb-[0-9a-f]{32}$") | not) then "no session_id" else .extra.result.exit_reason end' "$TRAJ_DIR/$i.json" 2>&1)
     if [[ -n "$want" && "$got" == "$want" ]]; then
         echo -e "${GREEN}PASS${NC}: $name"; PASSED=$((PASSED + 1))
     else

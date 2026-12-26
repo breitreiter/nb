@@ -196,7 +196,7 @@ public sealed class AcpServer
 
         ShowWarnings();
         _session.Journal.Written += Stream;
-        _sessionId = $"nb-{Guid.NewGuid():N}";
+        _sessionId = _session.Id;
         SendResult(id, new JsonObject { ["sessionId"] = _sessionId });
     }
 

@@ -30,7 +30,11 @@ public static class AtifWriter
     /// <summary>A trajectory as the file <c>--trajectory</c> writes: indented, escaped only where JSON requires it, as the JSONL is.</summary>
     public static string Serialize(JsonObject trajectory) => trajectory.ToJsonString(FileOptions) + "\n";
 
-    public static JsonObject Write(IReadOnlyList<JournalEntry> journal, ResultEvent trailer)
+    /// <param name="sessionId">
+    /// The run's id, the same each time a session's file is rewritten. A reader that
+    /// upgrades to ATIF v2 names the trajectory by it; a file without one has only its name.
+    /// </param>
+    public static JsonObject Write(IReadOnlyList<JournalEntry> journal, ResultEvent trailer, string sessionId)
     {
         var steps = new JsonArray();
         JsonObject? agentStep = null;
@@ -111,6 +115,7 @@ public static class AtifWriter
         var trajectory = new JsonObject
         {
             ["schema_version"] = SchemaVersion,
+            ["session_id"] = sessionId,
             ["agent"] = new JsonObject { ["name"] = "nb", ["version"] = trailer.NbVersion?.Split('+')[0] ?? "", ["model_name"] = trailer.Model },
             ["steps"] = steps,
         };

@@ -657,6 +657,7 @@ validator (`python -m harbor.utils.trajectory_validator`) accepts every file nb 
 
 | ATIF | From |
 | --- | --- |
+| `session_id` | the run's id, `nb-` and 32 hex digits, made when the run starts. Under `--acp` it is the protocol's `sessionId`, and the same in every rewrite of the file. |
 | `agent` | `{name: "nb", version, model_name}`: the version without its `+commit` suffix (the full one is in `extra.result.nb_version`), and the trailer's `model`. |
 | a `system` / `user` step | each `system` / `user` event. A multipart message flattens to its text parts and each image's `note`, newline-joined. A user turn nb injected carries `extra.source` (and `extra.keys` for the oracle), as on the JSONL. |
 | an `agent` step | one per turn: the turn's `assistant_text` (newline-joined) as `message`, `thinking` as `reasoning_content`, each `tool_call` in `tool_calls` (`extra.approved`, `extra.approval_reason`) and each `tool_result` in `observation.results` (`content` is `output`; `extra.result` is the structured result). The parsed answer is `extra.assistant_json`. |

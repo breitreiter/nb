@@ -181,6 +181,9 @@ public class AcpServerTests
             Assert.Equal(2, first["steps"]!.AsArray().Count);
             Assert.Equal(["user", "agent", "user", "agent"], second["steps"]!.AsArray().Select(s => (string)s!["source"]!));
             Assert.Equal(AtifWriter.SchemaVersion, (string)second["schema_version"]!);
+            // One session, one id: the protocol's, in both writings of the file.
+            Assert.Equal(session, (string)first["session_id"]!);
+            Assert.Equal(session, (string)second["session_id"]!);
         }
         finally { File.Delete(path); }
     }
