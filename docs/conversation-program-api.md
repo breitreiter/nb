@@ -304,14 +304,20 @@ public sealed record RunResult
     public string  SessionId  { get; init; }    // the run's id; the trajectory's session_id
     public IReadOnlyList<JournalEntry> Journal { get; init; } // Events, each with its timestamp and model round
     public ResultEvent Trailer();                // the JSONL's closing `result` event
-    public JsonObject  Trajectory();             // the run as ATIF v1.7, what --trajectory writes
+    public AtifTrajectoriesDocument Trajectory(); // the run as ATIF v2, in Atif.Net's types
+    public JsonObject  TrajectoryV1();           // the run as ATIF v1.7
+    public void WriteTrajectory(string path);    // what --trajectory does: v2 to a .jsonl file, v1.7 otherwise
 }
 ```
 
 `Journal` is the run's record as it happened: each event with when it was written and,
 for an assistant event, the model round that produced it (`RoundMetrics`: index, token
-counts, whether they were estimated, model, cost). `Trajectory()` is a pure function of it,
-`SessionId` and the trailer (`AtifWriter.Write`); the mapping is in the CLI reference, §8.1.
+counts, whether they were estimated, model, cost). `Trajectory()` and `TrajectoryV1()` are
+pure functions of it, `SessionId` and the trailer (`AtifV2Writer.Write`, `AtifWriter.Write`);
+both mappings are in the CLI reference, §8.1. `Trajectory()` returns an
+`Atif.Net.AtifTrajectoriesDocument`, so a host reads steps and actions as typed objects and
+saves with `Save(path)`. Atif.Net is a pre-release package: its types may change between
+nb versions until it reaches 1.0.
 
 **Run outcomes are on the result, never thrown.** A provider failure, an aborted
 turn, or an approval denial come back as `ExitReason`/`ExitCode`:

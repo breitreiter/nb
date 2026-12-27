@@ -54,7 +54,7 @@ make it a program: `echo 'run summarize this' | nb -`.
 | --- | --- |
 | `--output <mode>` | `jsonl` (default) or `porcelain`. Either puts the transcript on stdout and chrome on stderr. |
 | `--seed <file>` | Prepend a transcript (jsonl) as premise history before the program (§6). |
-| `--trajectory <file>` | Also write the run as an ATIF trajectory to this file (§8.1), beside whatever `--output` puts on stdout. Written when the run ends, before stdout's trailer. `NB_TRAJECTORY` sets it too. |
+| `--trajectory <file>` | Also write the run as an ATIF trajectory to this file (§8.1), beside whatever `--output` puts on stdout: ATIF v2 when the file's name ends in `.jsonl`, v1.7 otherwise. Written when the run ends, before stdout's trailer. `NB_TRAJECTORY` sets it too. |
 | `--acp` | Serve the program as an ACP agent on stdin/stdout instead of running it (§8.2). The program configures the session and holds no `run`. |
 | `--judge --sheet <file>` | Run no program: judge the message on stdin against an answer sheet, as `oracle` does, and print the verdict as one JSON line (§8.3). `--provider <entry>` picks the judging entry; `--said <id,id>` names the entries already given. |
 | `--config <file>` | Use exactly this config file (hermetic); otherwise config resolves in layers (§7). |
@@ -647,8 +647,10 @@ in v1 — the durable stand-in is `note`.
 
 ### 8.1 The ATIF trajectory (`--trajectory`)
 
-`--trajectory <file>` writes the same run as one JSON document in **ATIF v1.7**, the Agent
-Trajectory Interchange Format that Harbor reads and writes for every agent. JSONL stays
+`--trajectory <file>` writes the same run in ATIF, the Agent Trajectory Interchange Format
+that Harbor reads and writes for every agent. The file's name says which version: a name
+ending in `.jsonl` (a v2 document is `.atif.jsonl`) gets **ATIF v2.0**, described at the end
+of this section, and any other name gets one JSON document in **ATIF v1.7**. JSONL stays
 nb's native format, because it is also nb's program format (`--seed` reads what
 `--output jsonl` writes); the trajectory is a side file so that stdout can stay JSONL or
 porcelain. The version is pinned to what Harbor 0.24's own adapters write. Harbor's
@@ -671,6 +673,34 @@ Estimated usage is never passed off as measured: a step whose counts nb estimate
 `approval`, …) configure the run and do not appear; the resolved program's hash is in
 `extra.result.program_sha256`. A run nb kills mid-way (a harness timeout) writes no
 trajectory, just as it writes no trailer.
+
+**ATIF v2.0** (a file named `.jsonl`) is written with
+[Atif.Net](https://www.nuget.org/packages/Atif.Net): one record a line, a header, the session,
+the trajectory, then its steps. The steps are the v1.7 file's, one for one. What differs is
+where things sit, and what ATIF has no field for is under nb's namespace,
+`org.dreamlands.nb`, in each object's `extensions`. The format's validator
+(`atif validate`, from `atif[cli]==2.0.0`) accepts every file nb writes, and `evals/run.sh`
+runs it when `uv` is on the PATH.
+
+| ATIF v2 | From |
+| --- | --- |
+| `session_id`, `trajectory_id` | both the run's id. One run is one trajectory. |
+| `trajectory.status` | `completed` for `exit_reason` `ok`; any other ending in nb's own word (`token_budget`, `provider_error`, …). |
+| `trajectory.agent` | `{name: "nb", version, model: {name, provider}}`, from the trailer. |
+| `trajectory.final_metrics` | the trailer's usage as `total_input_tokens`, `total_output_tokens`, `total_cache_read_tokens`, `total_cache_write_tokens`; `total_cost_usd` when priced; `total_steps`; `total_llm_calls`. |
+| `trajectory.extensions["org.dreamlands.nb"].result` | the `result` trailer, exactly as the JSONL ends with it. |
+| a step's `content` | the turn's parts in the order they were made: `thinking` as a `reasoning` part, each `assistant_text` as a `text` part, each `tool_call` as an `action` part naming its action. An empty message is no part. |
+| a step's `actions` | a `tool_call` and its `tool_result` as one action: `name`, `arguments`, `output` (one `text` part, the `output`), `start_time` and `end_time`. |
+| an action's `action_id` | the call's id. An id must be unique in a trajectory, so one the provider repeats is `<step>:<id>`, with the provider's own as `extensions["org.dreamlands.nb"].call_id`. |
+| an action's `approval` | `{decision, authority: "policy", reason}`: `approved` for `allow`, `rejected` for `deny`, and the `approval_reason`. |
+| a step's `start_time`, `end_time` | when its first and its last event entered the run, UTC; `end_time` only when later. |
+| an agent step's `metrics`, `model` | the model call that produced it: `input_tokens`, `output_tokens`, `cost_usd` when priced. `model` only when it is not the agent's. |
+| `extensions["org.dreamlands.nb"]` on a step | `source` and `keys` on a user turn nb injected; `assistant_json`, the parsed answer. |
+| `extensions["org.dreamlands.nb"]` on an action | `result`, the structured result; `call_id`, as above. |
+
+Estimated usage carries `extensions["org.dreamlands.nb"].estimated: true` on the step's
+`metrics` and on `final_metrics`, and a cost worked out from it has `cost_source:
+"estimated"`.
 
 ### 8.2 nb as an ACP agent (`--acp`)
 

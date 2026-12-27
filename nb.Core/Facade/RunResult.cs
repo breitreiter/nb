@@ -118,6 +118,22 @@ public sealed record RunResult
     public ResultEvent Trailer() => TranscriptMapper.ResultTrailer(Events, ExitReason, Usage, Harness, Denied, Provider, OracleTurns, OracleVerdict,
         (long)Duration.TotalMilliseconds, (long)ProviderTime.TotalMilliseconds, Model, ProgramSha256, NbVersion, Cost);
 
-    /// <summary>The run as an ATIF trajectory (<see cref="AtifWriter"/>), what <c>--trajectory</c> writes.</summary>
-    public System.Text.Json.Nodes.JsonObject Trajectory() => AtifWriter.Write(Journal, Trailer(), SessionId);
+    /// <summary>The run as an ATIF v2 trajectories document (<see cref="AtifV2Writer"/>), in Atif.Net's types.</summary>
+    public Atif.Net.AtifTrajectoriesDocument Trajectory() => AtifV2Writer.Write(Journal, Trailer(), SessionId);
+
+    /// <summary>The run as an ATIF v1.7 trajectory (<see cref="AtifWriter"/>), for a reader that takes v1 only.</summary>
+    public System.Text.Json.Nodes.JsonObject TrajectoryV1() => AtifWriter.Write(Journal, Trailer(), SessionId);
+
+    /// <summary>
+    /// Write the trajectory where <c>--trajectory</c> names: ATIF v2 when the file ends in
+    /// <c>.jsonl</c>, as a v2 document's does, and v1.7 otherwise. Written whole, through a
+    /// rename, so a reader never sees half a file.
+    /// </summary>
+    public void WriteTrajectory(string path)
+    {
+        var temp = path + ".tmp";
+        if (path.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)) Trajectory().Save(temp);
+        else File.WriteAllText(temp, AtifWriter.Serialize(TrajectoryV1()));
+        File.Move(temp, path, overwrite: true);
+    }
 }

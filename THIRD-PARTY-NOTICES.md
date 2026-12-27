@@ -16,6 +16,7 @@ redistributed.
 | Component | License | Copyright |
 |---|---|---|
 | Anthropic | MIT | Copyright 2026 Anthropic |
+| Atif.Net | Apache-2.0 | Copyright (c) Joseph Breitreiter |
 | Azure.AI.OpenAI | MIT | © Microsoft Corporation |
 | Azure.Core | MIT | © Microsoft Corporation |
 | Humanizer.Core | MIT | Copyright (c) .NET Foundation and Contributors |

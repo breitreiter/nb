@@ -256,7 +256,8 @@ public sealed class AcpServer
         var result = session.Result();
         ShowWarnings(result.Warnings);
         // Before the response, so a client that sees the prompt end finds the file.
-        if (_trajectoryPath is not null) WriteTrajectory(result);
+        // Rewritten whole at the end of every prompt.
+        if (_trajectoryPath is not null) result.WriteTrajectory(_trajectoryPath);
 
         var reason = result.ExitReason;
         var meta = new JsonObject { ["nb"] = new JsonObject { ["exit_reason"] = reason } };
@@ -294,14 +295,6 @@ public sealed class AcpServer
             ["outputTokens"] = Diff(after.Output, before?.Output),
             ["totalTokens"] = Diff(after.Total, before?.Total),
         };
-    }
-
-    private void WriteTrajectory(RunResult result)
-    {
-        // Rewritten whole, through a rename, so a reader never sees half a file.
-        var temp = _trajectoryPath + ".tmp";
-        File.WriteAllText(temp, AtifWriter.Serialize(result.Trajectory()));
-        File.Move(temp, _trajectoryPath!, overwrite: true);
     }
 
     // ---- The journal, live, as session/update.

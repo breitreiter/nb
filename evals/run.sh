@@ -818,6 +818,42 @@ else
         fi
     done
 fi
+
+# A file named .jsonl is written as ATIF v2 (through Atif.Net), from the same journal: the
+# same steps, a denial as the format's own approval, and nb's trailer under nb's namespace.
+for i in "${!TRAJ_PROGS[@]}"; do
+    name="trajectory: program $i writes ATIF-v2.0 to a .jsonl file, with the v1.7 file's steps and the JSONL's trailer"
+    jsonl=$(cd "$NB_DIR" && printf '%s\n' "${TRAJ_PROGS[$i]}" | "$NB" --config "$MOCK_CONFIG" --trajectory "$TRAJ_DIR/$i.atif.jsonl" - 2>/dev/null)
+    want="$(printf '%s\n' "$jsonl" | jq -c 'select(.type=="result")|[.exit_reason, (.denied // 0)]') $(jq -c '[.steps[].source]' "$TRAJ_DIR/$i.json")"
+    got=$(jq -sc '
+        (.[0].meta.schema_version) as $version
+        | ([.[] | select(.type=="trajectory")][0]) as $t
+        | [.[] | select(.type=="step") | .step] as $steps
+        | if $version != "ATIF-v2.0" then "wrong schema_version"
+          elif ($t.trajectory_id | test("^nb-[0-9a-f]{32}$") | not) then "no trajectory_id"
+          else ([$t.trajectory.extensions["org.dreamlands.nb"].result.exit_reason, ([$steps[].actions[]? | select(.approval.decision=="rejected")] | length)] | tojson)
+               + " " + ([$steps[].source] | tojson)
+          end' -r "$TRAJ_DIR/$i.atif.jsonl" 2>&1)
+    if [[ "$got" == "$want" ]]; then
+        echo -e "${GREEN}PASS${NC}: $name"; PASSED=$((PASSED + 1))
+    else
+        echo -e "${RED}FAIL${NC}: $name"; echo -e "${DIM}  want $want, got $got${NC}"; FAILED=$((FAILED + 1))
+    fi
+done
+
+# The format's reference validator. Opt-in by presence, as Harbor's is.
+if ! command -v uv >/dev/null 2>&1; then
+    echo -e "${YELLOW}SKIP${NC}: ATIF v2's validator (uv not on PATH)"
+else
+    for i in "${!TRAJ_PROGS[@]}"; do
+        name="trajectory: program $i passes atif==2.0.0's validate"
+        if out=$(uv tool run --from 'atif[cli]==2.0.0' atif validate "$TRAJ_DIR/$i.atif.jsonl" 2>&1); then
+            echo -e "${GREEN}PASS${NC}: $name"; PASSED=$((PASSED + 1))
+        else
+            echo -e "${RED}FAIL${NC}: $name"; echo -e "${DIM}  ${out:0:400}${NC}"; FAILED=$((FAILED + 1))
+        fi
+    done
+fi
 rm -rf "$TRAJ_DIR"
 
 echo ""

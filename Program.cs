@@ -260,7 +260,7 @@ public class Program
         Console.WriteLine("  --version               Print nb's version and exit");
         Console.WriteLine("  --output <mode>         jsonl (default) or porcelain. The transcript goes on stdout, chrome on stderr");
         Console.WriteLine("  --seed <file>           Prepend a transcript (jsonl) as premise history before the program runs");
-        Console.WriteLine("  --trajectory <file>     Also write the run as an ATIF trajectory (Harbor's format) to this file (env: NB_TRAJECTORY)");
+        Console.WriteLine("  --trajectory <file>     Also write the run as an ATIF trajectory to this file: v2 if it ends in .jsonl, else v1.7 (env: NB_TRAJECTORY)");
         Console.WriteLine("  --acp                   Serve the program as an ACP agent on stdin/stdout; prompts arrive as session/prompt (the program has no `run`)");
         Console.WriteLine("  --judge --sheet <file>  Judge the message on stdin against an answer sheet, as the oracle does; print the verdict as JSON. --provider <entry> picks the judge; --said <id,id> names the entries already given");
         Console.WriteLine("  --config <file>         Use this config file only (hermetic); default resolves install/user (~/.config/nb)/project (.nb/config.json) + NB_ env vars");
@@ -299,7 +299,7 @@ public class Program
         var trailer = result.Trailer();
         // Written before stdout's trailer, so a reader that sees the run end finds the file.
         if (_trajectoryFile is not null)
-            File.WriteAllText(_trajectoryFile, AtifWriter.Serialize(result.Trajectory()));
+            result.WriteTrajectory(_trajectoryFile);
         if (mode == "porcelain") EmitPorcelain(result.Events, trailer);
         else EmitJsonl(result.Events, trailer);
     }

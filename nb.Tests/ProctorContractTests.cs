@@ -148,7 +148,7 @@ public class ProctorContractTests
     {
         var r = await Nb.Program().Oracle(OracleSheet).Run("MOCK:response=Which target? MOCK:oracle=deploy-target").RunAsync(MockConfig(), Options());
 
-        var answer = r.Trajectory()["steps"]!.AsArray().OfType<JsonObject>()
+        var answer = r.TrajectoryV1()["steps"]!.AsArray().OfType<JsonObject>()
             .Single(s => s["source"]!.GetValue<string>() == "user" && s["extra"] is not null);
         Assert.Equal("""{"source":"oracle","keys":["deploy-target"]}""", answer["extra"]!.ToJsonString());
     }

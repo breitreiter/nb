@@ -38,7 +38,7 @@ public class AtifWriterTests
             .Run(prompt)
             .RunAsync(MockConfig(), Options());
 
-        AssertWellFormed(result.Trajectory());
+        AssertWellFormed(result.TrajectoryV1());
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class AtifWriterTests
             .Add([new ApprovalEvent { Key = "bash", Value = "echo hi" }])
             .Run("MOCK:tool=bash echo hi")
             .RunAsync(MockConfig(), Options());
-        var t = result.Trajectory();
+        var t = result.TrajectoryV1();
         var steps = t["steps"]!.AsArray().Select(s => s!.AsObject()).ToList();
 
         Assert.Equal(["user", "agent", "agent"], steps.Select(s => (string)s["source"]!));
@@ -72,7 +72,7 @@ public class AtifWriterTests
         // The run's id, and the same one however often the trajectory is written.
         Assert.Matches("^nb-[0-9a-f]{32}$", result.SessionId);
         Assert.Equal(result.SessionId, (string)t["session_id"]!);
-        Assert.Equal(result.SessionId, (string)result.Trajectory()["session_id"]!);
+        Assert.Equal(result.SessionId, (string)result.TrajectoryV1()["session_id"]!);
     }
 
     [Fact]
