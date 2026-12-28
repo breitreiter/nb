@@ -95,8 +95,8 @@ Authorization is something a program *states*, not something a run stops to coll
 
 **Throttling.** A provider rate-limit rejection is retried with exponential backoff
 and jitter before it becomes an outcome, so a single 429 doesn't discard an agentic
-run's accumulated work. Streaming calls are only retried before the first update
-arrives — throttling happens at request admission, so this costs nothing in practice.
+run's accumulated work. A throttle partway through a reply is retried too, and the partial
+reply is dropped.
 Tune per `ChatProviders` entry with `MaxRetries` (default 10; `0` disables retry),
 `RetryMaxDelaySeconds` (a single backoff cap, default 60), and `RetryBudgetSeconds`
 (the total time one request may spend retrying, default 300). Retrying stops at

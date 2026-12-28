@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -210,10 +209,10 @@ internal static class RateLimitClassifier
 /// gives one. Without this a single 429 anywhere in an agentic run throws the whole
 /// run away (exit 2) along with every tool call it had already made.
 ///
-/// **Streaming is only retried before the first update is yielded.** nb renders
-/// prose incrementally as it arrives, so re-running a call that already emitted text
-/// would duplicate it on screen and in the transcript. That's not a real limitation:
-/// throttling happens at request admission, before the first token.
+/// **It asks for a stream and returns the whole reply.** Nobody reads a reply as it
+/// arrives, but the wire has to carry one: every provider SDK gives a reply that is not
+/// streamed 100 seconds to finish, and a long one takes minutes. Nothing leaves here until
+/// the reply is complete, so a throttle partway through one is retried like any other.
 ///
 /// When the retry budget runs out the exception propagates unchanged —
 /// <see cref="ConversationManager"/> re-classifies it into
@@ -324,7 +323,8 @@ internal sealed class RetryingChatClient : DelegatingChatClient
                 try
                 {
                     MarkSent();
-                    var response = await base.GetResponseAsync(messages, options, cancellationToken);
+                    var response = await base.GetStreamingResponseAsync(messages, options, cancellationToken)
+                        .ToChatResponseAsync(cancellationToken);
                     OnSucceeded();
                     return response;
                 }
@@ -337,75 +337,6 @@ internal sealed class RetryingChatClient : DelegatingChatClient
         finally
         {
             _clock?.Add(Stopwatch.GetElapsedTime(wall));
-        }
-    }
-
-    public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        // Unlike the non-streaming path this cannot time the whole loop: the caller does
-        // its own work between yields, and charging that to the provider would make
-        // provider_ms grow with how slowly nb renders. Only the waits and the time inside
-        // MoveNextAsync count. (Moot once streaming goes — see TODO.md, "Remove streaming".)
-        var spent = Stopwatch.StartNew();
-        var paced = TimeSpan.Zero;
-        for (var attempt = 0; ; attempt++)
-        {
-            var pacedNow = await PaceAsync(cancellationToken);
-            paced += pacedNow;
-            _clock?.Add(pacedNow);
-
-            MarkSent();
-            var enumerator = base.GetStreamingResponseAsync(messages, options, cancellationToken)
-                .GetAsyncEnumerator(cancellationToken);
-
-            var yielded = false;
-            var retrying = false;
-            var completed = false;
-            var delay = TimeSpan.Zero;
-
-            try
-            {
-                while (true)
-                {
-                    ChatResponseUpdate? update = null;
-                    var moved = Stopwatch.GetTimestamp();
-                    try
-                    {
-                        if (!await enumerator.MoveNextAsync()) { completed = true; }
-                        else update = enumerator.Current;
-                    }
-                    catch (Exception ex) when (!yielded && ShouldRetry(ex, attempt, spent.Elapsed - paced, out var suggested))
-                    {
-                        delay = suggested;
-                        retrying = true;
-                    }
-                    finally
-                    {
-                        _clock?.Add(Stopwatch.GetElapsedTime(moved));
-                    }
-
-                    if (retrying || completed) break;
-                    yielded = true;
-                    yield return update!;
-                }
-            }
-            finally
-            {
-                await enumerator.DisposeAsync();
-            }
-
-            if (completed)
-            {
-                OnSucceeded();
-                yield break;
-            }
-
-            var backoff = Stopwatch.GetTimestamp();
-            await OnThrottledAsync(delay, attempt, cancellationToken);
-            _clock?.Add(Stopwatch.GetElapsedTime(backoff));
         }
     }
 

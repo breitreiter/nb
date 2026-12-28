@@ -40,10 +40,10 @@ Per-entry fields worth knowing:
 - `MaxContextTokens`: set when a model's context window is non-standard.
 - `MaxOutputTokens`: the cap on one reply, thinking included; default 10000. A thinking
   model asked for a long answer can spend all of 10000 thinking and say nothing, so
-  raise it for one (Claude 5 models take up to 128000; nb streams, so a large cap does
-  not time out). Some older models refuse a cap above their own limit, which is why the
-  default stays low. A reply that reaches the cap ends the run as `max_output` (exit 3),
-  with what it said kept.
+  raise it for one (Claude 5 models take up to 128000; nb streams the reply over the
+  wire, so a long one does not time out). Some older models refuse a cap above their own
+  limit, which is why the default stays low. A reply that reaches the cap ends the run as
+  `max_output` (exit 3), with what it said kept.
 - `PromptCache` (Anthropic entries): `5m` (the default), `1h` or `off`. nb asks Anthropic
   to cache the prompt at the end of the system prompt and at the end of each request, so
   a tool loop re-reads its history at the cache price instead of buying it again every

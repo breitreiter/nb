@@ -443,36 +443,8 @@ public class ConversationManager
 
             // Microsoft.Extensions.AI handles token limits cleanly without experimental methods
 
-            // Stream the response. Prose renders incrementally through MarkdownRenderer;
-            // tool-call content accumulates silently and gets executed after the stream ends.
-            var renderer = new MarkdownRenderer();
-            var updates = new List<ChatResponseUpdate>();
-            var stream = _client.GetStreamingResponseAsync(_conversationHistory, requestOptions, cancellationToken);
-            var enumerator = stream.GetAsyncEnumerator();
-            ChatResponse response;
-            try
-            {
-                var hasMore = await enumerator.MoveNextAsync();
-
-                while (hasMore)
-                {
-                    var update = enumerator.Current;
-                    updates.Add(update);
-                    var text = update.Text;
-                    if (!string.IsNullOrEmpty(text))
-                    {
-                        renderer.Append(text);
-                    }
-                    hasMore = await enumerator.MoveNextAsync();
-                }
-            }
-            finally
-            {
-                renderer.Finish();
-                await enumerator.DisposeAsync();
-            }
-
-            response = updates.ToChatResponse();
+            var response = await _client.GetResponseAsync(_conversationHistory, requestOptions, cancellationToken);
+            RenderMarkdown(response.Text);
 
             // Accumulate token usage across every model round-trip (the tool loop
             // recurses through SendMessageInternalAsync) and across every run.
@@ -783,7 +755,6 @@ public class ConversationManager
 
                 if (!string.IsNullOrEmpty(assistantMessage))
                 {
-                    // Text was already streamed through MarkdownRenderer above.
                     Append(new AIChatMessage(ChatRole.Assistant, StripThinkBlocks(assistantMessage)), round, thinking: ThinkingOf(response.Messages));
                 }
 

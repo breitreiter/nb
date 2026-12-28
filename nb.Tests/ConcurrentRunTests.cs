@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Spectre.Console;
@@ -22,7 +21,7 @@ namespace nb.Tests;
 /// signal than these two tests, because it is ten classes racing for real.</para>
 ///
 /// <para>The race is made deterministic rather than probable. The first run's client
-/// blocks inside the streaming call, so it provably owns the live display before the
+/// blocks inside its model call, so it provably owns the live display before the
 /// second run starts; the second therefore always meets a display already open, which is
 /// the losing condition. No sleeps, no timing margin.</para>
 /// </summary>
@@ -35,7 +34,7 @@ public class ConcurrentRunTests
 
         var first = Task.Run(() => Manager(client).RunAsync("first"));
 
-        // The first run is now inside GetStreamingResponseAsync, holding the spinner.
+        // The first run is now inside its model call.
         await client.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
         // Start the second while the display is definitely open.
@@ -102,7 +101,7 @@ public class ConcurrentRunTests
             new NbHarness(), new ApprovalPolicy(trust: false, new ApprovalPatterns(), _ => false));
 
     /// <summary>
-    /// Blocks inside the first streaming call until released, so a second run is
+    /// Blocks inside the first model call until released, so a second run is
     /// guaranteed to overlap it. Later calls pass straight through.
     /// </summary>
     private sealed class GatedChatClient : IChatClient
@@ -114,16 +113,8 @@ public class ConcurrentRunTests
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Calls => Volatile.Read(ref _calls);
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
+        public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
             ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref _calls);
-            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
-        }
-
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-            IEnumerable<ChatMessage> messages, ChatOptions? options = null,
-            [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             if (Interlocked.Increment(ref _calls) == 1 && GateFirstCall)
             {
@@ -131,8 +122,11 @@ public class ConcurrentRunTests
                 await Release.Task;
             }
 
-            yield return new ChatResponseUpdate(ChatRole.Assistant, "ok");
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok"));
         }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
 
