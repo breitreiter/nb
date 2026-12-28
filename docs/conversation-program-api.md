@@ -82,25 +82,10 @@ await session.PromptAsync(new ChatMessage(ChatRole.User, "do it"), ct);  // one 
 var result = session.Result();                                      // the session so far, as a RunResult
 ```
 
-A prompt is a `run`: the same budgets (tokens and `oracle_turns` cumulative, `tool_calls`
-per prompt), loop detection and oracle. The wall-clock budget counts only time spent in
+A prompt is a `run`: the same budgets (tokens cumulative, `tool_calls` per prompt) and
+loop detection. The wall-clock budget counts only time spent in
 `PromptAsync`/`EvaluateAsync`, not the host's time between them. `Result()` can be read
 between calls; `Duration` is likewise the time spent evaluating.
-
-### One oracle judgement — `Nb.JudgeAsync`
-
-A host that runs the conversation itself, and stands in for its user, can ask nb's oracle
-about one message (what `nb --judge` does, CLI reference §8.3):
-
-```csharp
-var j = await Nb.JudgeAsync(config, sheetMarkdown, lastAgentMessage, provider: "Judge", options);
-// j.Verdict: Hit | Done | Miss; j.Keys; j.Answer (the reply, on a hit); j.Raw; j.Usage; j.Warnings
-```
-
-The prompt, verdict rules and temperature are the `oracle` loop's. `provider` is a config
-entry label, null for the active one. An entry that can't be built throws
-`NbStartupException`; a provider failure on the call is thrown as it came, since there is
-no run to carry it as an outcome.
 
 ---
 
@@ -130,8 +115,7 @@ Builder methods (each returns the builder):
 | `.Assistant(text)` | assistant | Append an assistant-role message (premise). |
 | `.Run(prompt?)` | run | Invoke the model. `Run("x")` = `User("x")` then `Run()`. Multiple runs allowed; usage sums across them. |
 | `.Loop(n)` / `.LoopOff()` | loop | Doom-loop detector for subsequent runs — threshold `n` (≥ 2), or off. On by default. |
-| `.Budget(key, value)` | budget | Resource budget: `("tokens", n)` = session-cumulative token ceiling (abort `token_budget`), `("tool_calls", n)` = per-turn tool-call cap, `("wall_ms", n)` = wall-clock ceiling in ms (abort `time_budget`, cancels the in-flight call), `("oracle_turns", n)` = how many halts an answer sheet may service (abort `oracle_budget`; default 8). |
-| `.Oracle(sheet)` | oracle | Attach an answer sheet — the markdown **body** (headed sections keyed by topic), not a path. After each run that ends `ok`, a side call judges the model's last message against it; on a confident hit the selected bodies are appended verbatim as a user turn and the run continues, otherwise the run ends (`ok`, or `oracle_miss` when it clearly asked for something the sheet lacks). Write bodies as the full answer a real user would give; the oracle is strict about whether an entry *covers* the ask. See the CLI reference §4.1 and `plans/oracle-resolver.md`. |
+| `.Budget(key, value)` | budget | Resource budget: `("tokens", n)` = session-cumulative token ceiling (abort `token_budget`), `("tool_calls", n)` = per-turn tool-call cap, `("wall_ms", n)` = wall-clock ceiling in ms (abort `time_budget`, cancels the in-flight call). |
 | `.Add(events)` | (any) | Append pre-built `TranscriptEvent`s — for directives the builder has no shortcut for (tool-surface, approval, fabricated tool rounds) and for seeding (§4). |
 
 The builder deliberately covers the common directives. For **tool-surface**
@@ -157,8 +141,8 @@ fabricating multi-event rounds; null for run-level events).
 **Message events** (`MessageEvent` base: `string? Text` or
 `IReadOnlyList<ContentPart>? Content`):
 - `SystemEvent`, `UserEvent`, `AssistantTextEvent` — `{ Turn, Text }`. `UserEvent` also
-  carries output-only enrichment `string? Source` / `IReadOnlyList<string>? Keys`, set to
-  `"oracle"` and the selected entry ids on a turn an answer sheet supplied; null otherwise.
+  carries output-only enrichment `string? Source`, set to `"loop"` or `"todo"` on a
+  reminder nb injected; null otherwise.
 
 **Tool round** (author these to replay a past tool exchange as premise):
 - `ToolCallEvent` — `{ Turn, string Id, string Name, JsonObject? Arguments, string? Approved, string? ApprovalReason }`.
@@ -171,8 +155,6 @@ fabricating multi-event rounds; null for run-level events).
 
 **Config directives** (run-level, `Turn` null):
 - `ProviderEvent { Name }`, `ModelEvent { Name }`, `HarnessEvent { Name }`.
-- `OracleEvent { string Sheet }` — the answer sheet's resolved markdown body (the builder's
-  `.Oracle(sheet)`).
 - `McpEvent` / `ToolsEvent` (both `SurfaceDirectiveEvent`): `{ IReadOnlyList<string> Add, IReadOnlyList<string> Remove, bool Reset }`.
   - `tools` baseline is all-on: `new ToolsEvent { Remove = ["bash"] }`, or
     `new ToolsEvent { Reset = true }` to clear. Native names: `bash`, `read_file`,
@@ -190,8 +172,7 @@ fabricating multi-event rounds; null for run-level events).
 - `BudgetEvent { string Key, long Value }` — `Key` in `tokens` (session-cumulative
   ceiling -> abort `token_budget`), `tool_calls` (per-turn cap, overrides `MaxToolCalls`),
   `wall_ms` (session-cumulative wall-clock ceiling in ms -> cancel the in-flight call,
-  abort `time_budget`), `oracle_turns` (resolutions an answer sheet may make -> abort
-  `oracle_budget`).
+  abort `time_budget`).
 
 **Output-only enrichment** (present in `RunResult.Events`, ignored if you replay
 them as input): `ThinkingEvent`, `AssistantJsonEvent`, `ResultEvent` (the run
@@ -299,7 +280,6 @@ public sealed record RunResult
     public string? Provider   { get; init; }    // the entry that actually answered
     public string? Harness    { get; init; }    // null: nb's own surface is the only one
     public int     Denied     { get; init; }    // tool calls the approval policy refused
-    public int     OracleTurns { get; init; }   // halts an answer sheet serviced (0 without one)
     public IReadOnlyList<string> Warnings { get; init; } // non-fatal evaluator warnings
     public string  SessionId  { get; init; }    // the run's id; the trajectory's session_id
     public IReadOnlyList<JournalEntry> Journal { get; init; } // Events, each with its timestamp and model round
@@ -325,9 +305,8 @@ turn, or an approval denial come back as `ExitReason`/`ExitCode`:
 | `ExitReason` | `ExitCode` | Meaning |
 | --- | --- | --- |
 | `ok` | 0 | A final answer was produced. |
-| `oracle_miss` | 0 | The model clearly asked the user for something the attached answer sheet does not cover. The run ended as it would have without an oracle; only the label differs. Read `Answer` for the question, then add the entry. |
 | `provider_error` | 2 | The provider/model failed mid-turn. |
-| `max_tool_calls` / `tool_error_limit` / `token_budget` / `time_budget` / `oracle_budget` / `max_output` | 3 | Aborted on a budget/limit (tool-call cap / repeated tool failure / token or wall-clock budget spent / answer-sheet resolutions exhausted / a reply cut off at the entry's `MaxOutputTokens`). |
+| `max_tool_calls` / `tool_error_limit` / `token_budget` / `time_budget` / `max_output` | 3 | Aborted on a budget/limit (tool-call cap / repeated tool failure / token or wall-clock budget spent / a reply cut off at the entry's `MaxOutputTokens`). |
 | `approval_denied` | 4 | A tool needed approval and policy denied it. |
 | `cancelled` | 130 | The `CancellationToken` you passed to `RunAsync` was cancelled (below). |
 
@@ -389,9 +368,3 @@ catch (TranscriptFormatException e) { /* the program you built is malformed */ }
   substitution / `$VAR` expansion don't run there; a bwrap sandbox
   (`ApprovalEvent{Key="sandbox",Value="bwrap"}`, Linux) passes the command raw.
 - **Cancellation.** `RunAsync` takes a `CancellationToken`; pass one for long runs.
-- **Answer-sheet verdicts cost a model call each.** With `.Oracle(...)` every run that
-  ends `ok` makes one side call on the same client; on a reasoning model that is a few
-  hundred output tokens, counted in `Usage`. A verdict truncated before any text is a
-  `Warnings` entry and ends the run `ok` — the model needed more room, not a different
-  sheet. Write sheet bodies as the full answer a user would give: an entry that names
-  the topic without answering the question is judged a miss.

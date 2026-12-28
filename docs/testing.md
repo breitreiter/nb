@@ -14,10 +14,7 @@ echo 'run MOCK:response=hi' | ./nb - --output jsonl
 ```
 
 Other `MOCK:` forms script tool calls, loops, and failures. They are listed in
-`Providers/Mock/MockProvider.cs`, and `evals/run.sh` uses most of them. When a program
-declares an `oracle`, a `MOCK:oracle=<ids|DONE|MISS>` rider inside the subject's
-scripted reply scripts the judge's verdict too, so one line scripts both halves of a
-resolution.
+`Providers/Mock/MockProvider.cs`, and `evals/run.sh` uses most of them.
 
 ## Fake tools
 
@@ -56,18 +53,6 @@ dotnet build && dotnet test --no-build && ./evals/run.sh --skip-llm
 
 Without `--skip-llm` the script also runs one LLM-as-judge eval against the configured
 real provider.
-
-## The oracle bench
-
-`evals/oracle-bench/` measures the oracle's judge prompt against a real model, N samples
-per case, scored on what nb did. The Mock provider replays a fixed assistant message and
-`oracle provider <entry>` sends the side call to the model under measurement. It is not
-part of CI. Run it before and after changing the judge prompt; the README in that
-directory explains the case format and how to read the summary.
-
-```bash
-./evals/oracle-bench/run.sh --provider LocalLlm --n 5
-```
 
 ## Validating a corpus
 

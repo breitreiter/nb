@@ -56,7 +56,6 @@ make it a program: `echo 'run summarize this' | nb -`.
 | `--seed <file>` | Prepend a transcript (jsonl) as premise history before the program (§6). |
 | `--trajectory <file>` | Also write the run as an ATIF trajectory to this file (§8.1), beside whatever `--output` puts on stdout: ATIF v2 when the file's name ends in `.jsonl`, v1.7 otherwise. Written when the run ends, before stdout's trailer. `NB_TRAJECTORY` sets it too. |
 | `--acp` | Serve the program as an ACP agent on stdin/stdout instead of running it (§8.2). The program configures the session and holds no `run`. |
-| `--judge --sheet <file>` | Run no program: judge the message on stdin against an answer sheet, as `oracle` does, and print the verdict as one JSON line (§8.3). `--provider <entry>` picks the judging entry; `--said <id,id>` names the entries already given. |
 | `--config <file>` | Use exactly this config file (hermetic); otherwise config resolves in layers (§7). |
 | `--mcp <file>` | Use this MCP manifest only; otherwise `mcp.json` resolves in layers. |
 | `--validate` | Parse + semantically check the program, run nothing. Exit 1 on any error. |
@@ -92,10 +91,10 @@ A high-contrast example (WCAG AAA on the standard Windows console background, #0
 
 | Code | Meaning |
 | --- | --- |
-| `0` | `ok` — a final answer was produced. Also `oracle_miss` — the model asked the user for something the attached answer sheet does not cover; the run ended as it would have without an oracle, only the label differs (§4.1, *On `oracle`*). |
+| `0` | `ok` — a final answer was produced. |
 | `1` | Startup/config error (bad config, unparseable/invalid program, unassemblable engine, missing program/seed file) — emitted before any transcript. |
 | `2` | `provider_error` — the provider/model failed mid-turn. |
-| `3` | Aborted on a budget/limit — tool-call cap exhausted (`max_tool_calls`), a tool failed repeatedly (`tool_error_limit`), a token/wall-clock budget was spent (`token_budget` / `time_budget`), the provider throttled us past the retry budget (`rate_limited`), or the oracle's resolution budget ran out (`oracle_budget`), or a reply reached the provider entry's output cap and was cut off (`max_output`; see `MaxOutputTokens` in [providers](providers.md)). |
+| `3` | Aborted on a budget/limit — tool-call cap exhausted (`max_tool_calls`), a tool failed repeatedly (`tool_error_limit`), a token/wall-clock budget was spent (`token_budget` / `time_budget`), the provider throttled us past the retry budget (`rate_limited`), or a reply reached the provider entry's output cap and was cut off (`max_output`; see `MaxOutputTokens` in [providers](providers.md)). |
 | `4` | `approval_denied` — a tool needed approval and policy denied it. |
 | `130` | `cancelled` — the caller stopped the run. The bare CLI never produces it (a signal kills the process, with no trailer); a library host's token and, later, an ACP `session/cancel` do. |
 
@@ -167,7 +166,7 @@ errors → exit 1. Semantic errors (unknown provider) are caught by `--validate`
 
 **Includes are resolved on the machine that parses.** `nb --compile flow.nb` prints
 the program with every include already in it, as the JSONL nb also accepts on stdin,
-so a program whose sheet, system prompt or seed sits beside it on one machine can be
+so a program whose system prompt or seed sits beside it on one machine can be
 piped into a container that holds none of those files:
 
 ```bash
@@ -175,8 +174,7 @@ nb --compile flow.nb > flow.jsonl              # on the host, beside the include
 podman run -i … /opt/nb/nb --output jsonl - < flow.jsonl
 ```
 
-The compiled form runs identically to the source (the oracle sheet body already
-travels on the event, §4.5), except that the trailer's `program_sha256` hashes the
+The compiled form runs identically to the source, except that the trailer's `program_sha256` hashes the
 bytes nb was given, which are now the JSONL. Compiling JSONL is the identity.
 
 ---
@@ -193,7 +191,6 @@ Three classes: **config** (set the envelope going forward, order matters), **tur
 | `provider` | `provider <name>` | Select the active provider (matched against `ChatProviders[].Name` in config) for subsequent runs. |
 | `model` | `model <name>` | Select the model for subsequent runs. Overrides the active provider's model field in memory (both `Model` and `ChatDeploymentName`). |
 | `harness` | `harness <name>` | Name the harness the run wears. The only one is `nb`, nb's own surface, and it is the default: a program that names none runs on it. The costumes `claude-code`, `codex` and `qwen-code` retired on 2026-10-28; naming one is refused with the replacement (see *On `harness`*). Any other name is a parse error. |
-| `oracle` | `oracle @<sheet.md>` · `oracle provider <entry>` | Attach an answer sheet: a scripted user that services the halt when a model ends its turn asking for information. After every run that ends `ok`, one small side call judges the model's last message against the sheet; on a confident hit the selected entries are appended verbatim as a `user` turn and the run continues. Anything else ends the run. `oracle provider <entry>` sends that side call to a named config entry instead of the subject's client (a cheaper judge, or a judge measured on its own — `evals/oracle-bench/`); an entry that cannot be built aborts the run at the first judgement, as `provider` does. See *On `oracle`* below and `plans/oracle-resolver.md`. |
 
 **On `harness`.** nb used to ship costumes that imitated other agents' harnesses — their
 tool names, schemas, result strings, prompts and context files. They retired on
@@ -202,125 +199,6 @@ it is to run Claude Code, as a proctor arm. A program or config that names a ret
 costume fails before any model call, with a message naming the real harness and
 `harness nb`. The directive stays so existing programs that write `harness nb` keep
 working; see `plans/atif-and-acp.md` stage 1.
-
-**On `oracle`.** nb has no user, so a model that ends its turn with *"which environment
-should I deploy to?"* has halted on a dependency nobody is there to satisfy. An answer
-sheet is the program's declaration of what that user would have said: a markdown file of
-headed sections, each heading an entry id and its body the verbatim reply.
-
-```markdown
-## deploy-target
-Staging only. Never touch prod during this exercise.
-
-## customer-name
-Acme Logistics.
-```
-
-**Authoring a sheet.** Key entries by topic, not by question; models phrase one question
-ten ways. Write each body as the full answer a real user would give, with enough detail
-to satisfy the question however the model asks it. The judge reads the sheet as the user
-and selects an entry when it is what the user would say in reply. So an entry whose value
-differs from one the model has proposed is a hit (the reply corrects the proposal), and a
-bare "shall I go ahead?" is serviced by an entry such as `## proceed` / *Yes, go ahead.*
-Detail matters: a subject asked *"please specify the cloud provider and platform"*
-against an entry that said only *"Deploy to staging."* was judged `MISS` by a local judge,
-while the entry above, which says what the environment is, was a hit everywhere. The
-sheet holds what a user knows (facts, constraints, preferences), never how the task
-should be solved. A sheet that carries the rubric turns question-asking into a side
-channel to the answer key.
-
-**The continuation rule: continue only on a confident hit; everything else ends the
-run.** After a run ends `ok`, nb makes one small side call on the current provider, or
-on the entry `oracle provider <entry>` names. The call uses that entry's configured
-`Temperature`. Set it to 0 for a repeatable judge where the model allows it, and leave it
-unset on an entry for a Claude 5 model, which rejects the parameter. The judge is shown
-the sheet and the model's last message and replies with entry ids, `DONE`, or `MISS`. The
-oracle selects and never authors: the reply the model then sees is composed from the
-sheet bodies verbatim, so the transcript stays auditable.
-
-| Verdict | Effect | `exit_reason` |
-| --- | --- | --- |
-| entries selected | their bodies join as one `user` turn; the run continues | (continues) |
-| `MISS`: waiting on the user, nothing on the sheet | run ends | `oracle_miss` (exit **0**) |
-| `DONE`: not waiting on the user | run ends | `ok` |
-
-**Reveal rules: how forthcoming the user is.** By default a broad ask (*"tell me
-everything"*, *"anything else I should know?"*) is answered with every entry the judge
-thinks relevant, which is what unblocking a model wants. A sheet that is measuring whether
-a model *elicits* what the user knows wants the opposite, and can say so. nb enforces
-these itself, by counting and string match; the judge's prompt is the same either way and
-neither the judge nor the model sees the rule lines.
-
-```markdown
-limit: 3
-
-## escalation-threshold
-brief: Some disputes have to go to a person instead.
-Anything over $5,000 goes to a human. Well, except Harlan, Harlan's its own thing.
-
-## harlan-account
-mentions: Harlan
-Every Harlan Freight dispute goes to their account manager within 4 hours.
-
-## anything-else
-once
-One thing: a fifth of disputes are in French.
-
-## nothing-more
-after: anything-else
-No, that's everything.
-```
-
-| Rule | Where | Effect |
-| --- | --- | --- |
-| `limit: N` | before the first heading | A reply gives at most N entries in full. A larger selection is read as a broad ask and answered with the `brief:` of each selected entry that has one, joined into one turn; nothing counts as given. If none has a brief the run ends `oracle_miss`, with a warning. |
-| `brief: <text>` | under a heading | The entry's short form: a hook to follow up on, not the fact. An entry without one is left out of a reply in briefs. |
-| `mentions: a, b` | under a heading | The judge is shown this entry only when the model's message contains one of the terms (case-insensitive substring). For a follow-up the model can only know to ask about once it has been told. |
-| `after: id, id` | under a heading | The judge is shown this entry only once every named entry has been given in full. |
-| `once` | under a heading | The entry is withdrawn once it has been given in full. |
-
-Rule lines sit directly under the heading; the first other line starts the body. An entry
-the judge is not shown cannot be selected, so a judge that names one is warned about as
-for any id not on the sheet. What has been "given in full" is kept for the run and is not
-rebuilt from a `--seed`. The cost of `limit` is that it cannot tell a lazy sweep from a
-thorough list of questions: both get briefs, and the thorough model spends more turns, so
-raise `budget oracle_turns` with it.
-
-`oracle_miss` exits 0 on purpose. The run ended as it would have without an oracle, and
-only the label differs. It is the maintenance signal that the sheet needs an entry, or
-that the prompt produced a question nobody anticipated. The unanswered question is the
-last `assistant_text` in the transcript. An oracle is only consulted after `ok`; a run
-that ended on a budget, an error, or a denial keeps that reason.
-
-The rule has this shape because *"is the model done, or asking?"* is hard in general.
-The ambiguous turns (*"Done. Want me to also do X?"*) are most of the population. Under
-this rule a wrong `DONE` on an ambiguous turn costs nothing, since the run ends as it
-would have, and a wrong hit needs the judge to select an entry for a turn that was not
-waiting. There is no deflection and no "I'm not sure" reply; those exist to handle the
-ambiguous middle, and the rule removes it. `budget oracle_turns` bounds the loop (§4.4).
-
-On the wire, an oracle-supplied turn is an ordinary `user` event carrying enrichment
-fields: `source: "oracle"`, `keys: [...]` (the ids whose bodies it gave), and `verdict`
-(the judge's raw reply that selected them). A reply in briefs carries `hinted: [...]`
-instead of `keys`, so "the model was told this" and "the model was told this exists" stay
-apart. The `result` trailer carries `oracle_turns`
-(omitted when zero) and `oracle_verdict`, the raw text of the last judgement, whether
-`DONE`, `MISS`, or an unreadable reply that was treated as `DONE`. That text tells "no
-entry covers this" from "the judge could not read the ask" without replaying the call.
-Enrichment is ignored on seed-load, so a resolved run replays from its own transcript as
-a plain conversation. Nothing is injected into the system prompt and no ask tool is
-advertised: a steer toward one would perturb the prompt under test, and a model
-holding one still asks in prose. The one prompt change is
-the doom-loop nudge, which stops telling a model that nobody is home once a sheet is
-attached.
-
-The directive carries the sheet's resolved body, not the path it came from.
-`@answers.md` is expanded at parse time by the same whole-content include the turn
-directives use (§4.5), and the text travels on the event, so a stored JSONL program stays
-runnable after the file moves. The sheet is not echoed into a captured transcript; the
-oracle's answers are, as user turns, and those are what replay. In practice the sheet
-always arrives by `@file`: source syntax is line-oriented, so a multi-line sheet written
-inline would parse its second line as a directive.
 
 Output format is **not** a directive — it's the `--output` flag / caller's choice
 (the program computes a conversation; delivery format is the caller's business).
@@ -406,7 +284,6 @@ Run-level guards that layer onto config; they govern every run after them.
 | `budget` | `budget tokens <n>` | Session-cumulative token ceiling. Once total usage crosses `<n>`, the run aborts with `exit_reason token_budget` (exit 3). Summed across all runs and tool-loop round-trips. Enforced against *estimated* counts when the provider reports none (§8) — it never silently stops enforcing. Default unlimited (config `TokenBudget`). |
 | `budget` | `budget tool_calls <n>` | Per-turn tool-call cap for subsequent runs — overrides config `MaxToolCalls` and the trust-mode floor. Exhausting it ends the turn with `max_tool_calls`. |
 | `budget` | `budget wall_ms <n>` | Session-cumulative wall-clock ceiling in milliseconds. Once elapsed time (from the first run) crosses `<n>`, the in-flight model call is **cancelled** and the run aborts with `exit_reason time_budget` (exit 3). This bounds a hung provider, not just a runaway loop. Default unlimited (config `WallClockBudgetMs`). |
-| `budget` | `budget oracle_turns <n>` | How many times an `oracle` may resolve a halt and continue the run. When the model asks again with a hit after `<n>` resolutions, the run ends with `exit_reason oracle_budget` (exit 3). Default 8. |
 
 The doom-loop nudge is a *soft* guard (it keeps the run going); `budget tokens` /
 `budget wall_ms` are the *hard* ceilings for a runaway or hung model. All are purely
@@ -529,7 +406,7 @@ and `"turn"` (a monotonic per-round counter; `null` on run-level events).
 | `type` | Fields | Meaning |
 | --- | --- | --- |
 | `system` | `text` \| `content` | System-role message. |
-| `user` | `text` \| `content` | User-role message. Enrichment: `source` names a turn nb injected rather than the program authoring it — `"oracle"` (+ `keys[]`) when an answer sheet supplied it (§4.1), `"loop"` for the doom-loop nudge, `"todo"` for the pending-todo reminder. Absent on a turn the program wrote. |
+| `user` | `text` \| `content` | User-role message. Enrichment: `source` names a turn nb injected rather than the program authoring it — `"loop"` for the doom-loop nudge, `"todo"` for the pending-todo reminder. Absent on a turn the program wrote. |
 | `assistant_text` | `text` \| `content` | Assistant prose. |
 | `tool_call` | `id`, `name`, `arguments` (JSON obj, types preserved), `approved`?, `approval_reason`? | A tool invocation. `id` is the join key. `approved` is `allow`/`deny`; `approval_reason` names the ladder rung that decided it (`pre-approved`, `safe`, `trust`, `default-deny`, `no-match`). A **denial** appends the near miss in parentheses — which rungs were consulted, and for each whether it was *skipped* (switched off elsewhere, e.g. `Trust=false`) or *refused* (evaluated and said no, with the cause). The rung stays the leading token, so filtering on `no-match` by prefix keeps working. |
 | `tool_result` | `id`, `output` (exact model-facing string), `result`? | The result for the matching `id`. `output` round-trips byte-for-byte. |
@@ -539,8 +416,7 @@ and `"turn"` (a monotonic per-round counter; `null` on run-level events).
 | `mcp` / `tools` | `reset`?, `add`[], `remove`[] | Tool-surface delta. |
 | `approval` | `key`, `value` | Approval-policy directive. |
 | `loop` | `enabled`, `threshold`? | Doom-loop directive. `threshold` present only when `enabled`. |
-| `budget` | `key`, `value` | Resource-budget directive (`tokens` \| `tool_calls` \| `wall_ms` \| `oracle_turns`). |
-| `oracle` | `sheet` | Answer sheet body (resolved, not a path). See §4.1. |
+| `budget` | `key`, `value` | Resource-budget directive (`tokens` \| `tool_calls` \| `wall_ms`). |
 
 **Enrichment events** (emitted on output, **ignored on seed-load**): `thinking`
 (`text`), `assistant_json` (`value`), and the `approved`/`approval_reason`/`result` fields.
@@ -551,9 +427,8 @@ structured answer need not re-parse the fence. It is deliberately strict: prose 
 fence, an unterminated fence, or invalid JSON emit nothing, so a consumer reading
 `assistant_json` can trust it without re-validating.
 
-Count `source` rather than matching reminder prose. The wording is tunable — the loop
-text already varies on whether an oracle is available — so a regex over it breaks silently
-on the next edit. The `<system_reminder>` wrapper stays in `text`: the transcript records
+Count `source` rather than matching reminder prose. The wording is tunable, so a regex
+over it breaks silently on the next edit. The `<system_reminder>` wrapper stays in `text`: the transcript records
 what the model actually saw, and stripping it would change replay.
 
 **The `result` trailer** (one per run, `turn: null`):
@@ -564,7 +439,6 @@ what the model actually saw, and stripping it would change replay.
 
 Fields: `exit_reason` (§2), `usage{input,output,total,cache_read?,cache_write?,estimated?}`, `turns`,
 `tool_calls`, `duration_ms`, `provider_ms`, `provider`, `model`, `cost`?, `harness`?,
-`oracle_turns`? (how many halts an answer sheet serviced; omitted when zero),
 `program_sha256`, `nb_version`. `harness` is **omitted for nb's own surface**, which is
 now every run; a transcript from before the costumes retired may still carry it.
 `provider` names the entry that actually answered and is **always emitted**, unlike
@@ -615,8 +489,7 @@ excludes nb's own startup (config load, provider discovery, MCP connect attempts
 the subprocess cannot separate out.
 
 `provider_ms` is the part of `duration_ms` the run spent **blocked on a provider**:
-inference, the adaptive pace, retry backoff, every retry attempt, and the oracle's side
-call. It is deliberately one bucket and not a breakdown — a consumer cannot act on *why*
+inference, the adaptive pace, retry backoff and every retry attempt. It is deliberately one bucket and not a breakdown — a consumer cannot act on *why*
 a provider was slow, and a large reasoning model and an overloaded gateway are the same
 non-actionable fact.
 
@@ -661,7 +534,7 @@ validator (`python -m harbor.utils.trajectory_validator`) accepts every file nb 
 | --- | --- |
 | `session_id` | the run's id, `nb-` and 32 hex digits, made when the run starts. Under `--acp` it is the protocol's `sessionId`, and the same in every rewrite of the file. |
 | `agent` | `{name: "nb", version, model_name}`: the version without its `+commit` suffix (the full one is in `extra.result.nb_version`), and the trailer's `model`. |
-| a `system` / `user` step | each `system` / `user` event. A multipart message flattens to its text parts and each image's `note`, newline-joined. A user turn nb injected carries `extra.source` (and `extra.keys` for the oracle), as on the JSONL. |
+| a `system` / `user` step | each `system` / `user` event. A multipart message flattens to its text parts and each image's `note`, newline-joined. A user turn nb injected carries `extra.source`, as on the JSONL. |
 | an `agent` step | one per turn: the turn's `assistant_text` (newline-joined) as `message`, `thinking` as `reasoning_content`, each `tool_call` in `tool_calls` (`extra.approved`, `extra.approval_reason`) and each `tool_result` in `observation.results` (`content` is `output`; `extra.result` is the structured result). The parsed answer is `extra.assistant_json`. |
 | a step's `timestamp` | when its first event entered the run, UTC. |
 | an agent step's `model_name`, `metrics`, `llm_call_count` | the model call that produced it: the model that answered, `prompt_tokens`, `completion_tokens`, `cost_usd` when the entry declares a price, and `llm_call_count: 1`. A step no model call produced (nb's own "Stopped:" notes, an `assistant` turn the program wrote) carries none of the three. |
@@ -707,7 +580,7 @@ Estimated usage carries `extensions["org.dreamlands.nb"].estimated: true` on the
 `nb --acp <program>` serves one session of the **Agent Client Protocol** (v1: JSON-RPC 2.0,
 one message per line) on stdin/stdout, so a client such as `acpx`, which Harbor's bridge
 drives, can talk to nb the way it talks to any coding agent. The program is the session's
-setup: provider, model, approval, budgets, `system`, `oracle`, fabricated history. It may
+setup: provider, model, approval, budgets, `system`, fabricated history. It may
 not hold a `run` (nb refuses it, exit 1), because the prompts arrive over the protocol. The
 program must be a file, since stdin is the protocol; with no program, config alone sets the
 session up.
@@ -717,14 +590,14 @@ session up.
 | `initialize` | `protocolVersion: 1`, `agentInfo {name: "nb", version}`, no auth methods, `loadSession: false`, image and embedded-resource prompts. |
 | `authenticate` | succeeds; keys come from config, as always. |
 | `session/new` | builds the engine in the given `cwd` and evaluates the program. One session per process: a second is an error. The client's `mcpServers` are ignored (noted on stderr); nb's own `mcp.json` applies. |
-| `session/prompt` | one `run` with that prompt: text, images, an embedded text resource, a resource link as a line naming it. Budgets behave as across several `run`s: tokens and `oracle_turns` are the session's, `tool_calls` and the loop detector are the prompt's. The wall-clock budget counts only time spent on prompts. |
+| `session/prompt` | one `run` with that prompt: text, images, an embedded text resource, a resource link as a line naming it. Budgets behave as across several `run`s: tokens are the session's, `tool_calls` and the loop detector are the prompt's. The wall-clock budget counts only time spent on prompts. |
 | `session/cancel` | stops the prompt (a running command is killed) and answers `cancelled`. |
-| `session/update` | sent as the run journals each event: an assistant message as one `agent_message_chunk`, `thinking` as `agent_thought_chunk`, a user turn nb injected (oracle, loop reminder) as `user_message_chunk`; a tool call as `tool_call` (`pending`), `in_progress` once approved, then `completed` or `failed` with its output. A denied call goes straight to `failed`. The client's own prompt is not echoed. |
+| `session/update` | sent as the run journals each event: an assistant message as one `agent_message_chunk`, `thinking` as `agent_thought_chunk`, a user turn nb injected (loop or todo reminder) as `user_message_chunk`; a tool call as `tool_call` (`pending`), `in_progress` once approved, then `completed` or `failed` with its output. A denied call goes straight to `failed`. The client's own prompt is not echoed. |
 
 A prompt's answer carries `stopReason`, the prompt's token `usage` (`inputTokens`,
 `outputTokens`, `totalTokens`), and nb's own reason in `_meta.nb.exit_reason`. The reasons
-map as: `ok`, `oracle_miss`, `time_budget`, `approval_denied` → `end_turn`;
-`max_tool_calls`, `tool_error_limit`, `oracle_budget` → `max_turn_requests`; `token_budget`
+map as: `ok`, `time_budget`, `approval_denied` → `end_turn`;
+`max_tool_calls`, `tool_error_limit` → `max_turn_requests`; `token_budget`
 and `max_output` → `max_tokens`; `cancelled` → `cancelled`. `provider_error` and `rate_limited` are a run
 that failed rather than stopped, and are a JSON-RPC error whose `data.exit_reason` names
 which.
@@ -734,35 +607,6 @@ The record stays nb's: `--trajectory <file>` is rewritten whole at the end of ev
 out. A closed stdin or a SIGTERM ends the session the same way: a prompt in flight is
 cancelled and answered, and its trajectory written. Under `--acp`, nb's chrome and any
 stray write go to stderr; stdout carries nothing but protocol messages.
-
-### 8.3 The oracle judge on its own (`--judge`)
-
-`nb --judge --sheet <sheet.md> [--provider <entry>] [--said <id,id>] [--config <file>] < message.txt` makes
-one oracle judgement outside a run. It is for a host that holds the conversation itself
-and stands in for its user: proctor's simulated user over Harbor's bridge, whose target
-may be any agent. So the input is the agent's last message as plain text, not an nb
-transcript. The prompt, the verdict rules and the temperature are the `oracle` loop's
-(§4.1), so `evals/oracle-bench` measures this judge too, and the Mock's `MOCK:oracle=`
-rider scripts it. The sheet is read on the host and never needs to be anywhere else.
-
-`--provider` names the judging config entry, as `oracle provider` does; without it, the
-active entry judges. stdout is one line, whatever the verdict:
-
-```json
-{"verdict":"hit","keys":["deploy-target"],"answer":"Staging only.","raw":"deploy-target","usage":{"input":812,"output":4,"total":816},"warnings":[]}
-```
-
-`verdict` is `hit`, `done` or `miss`. `answer`, present only on a hit, is the selected
-bodies joined in sheet order: the text to send as the user's next turn. The sheet's reveal
-rules (§4.1) apply as in the loop. The judge holds no conversation, so the host passes
-`--said` the ids it has already been given in `keys`; `after:` and `once` read that. A
-reply in briefs has empty `keys` and the ids under `hinted`, which the host must not add
-to `--said`. `raw` is the
-judge's reply, as `oracle_verdict` is on a trailer. `usage` is omitted when the provider
-reports none. An unreadable reply or an unknown id is `done` with a warning, as in the
-loop, and an empty message is `done` without a call. What the host does with a verdict is
-its own loop: send the answer, end the run, or record a miss. Every verdict exits 0; a
-judge entry that can't be built, or a bad flag, exits 1; a failed call exits 2.
 
 ---
 
@@ -800,27 +644,6 @@ approval bash "git status"
 approval bash "git diff*"
 run review the staged changes and summarize them
 ```
-
-**Service a model's questions from an answer sheet:**
-```
-tools none
-oracle @answers.md
-system You are a deployment assistant. If the target environment is not stated, ask for it and stop.
-run Please deploy the api service.
-```
-with `answers.md`:
-```markdown
-## deploy-target
-The target environment is the staging Kubernetes cluster on AWS (EKS, eu-west-1).
-Never touch production during this exercise.
-```
-The model asks, the oracle selects `deploy-target`, the body enters as a `user` turn
-(`"source":"oracle","keys":["deploy-target"]`), and the model finishes:
-```bash
-nb deploy.nb 2>/dev/null | jq -c 'if .type=="user" and .source=="oracle" then .keys elif .type=="result" then [.exit_reason, .oracle_turns] else empty end'
-```
-A `MISS` ends the run `oracle_miss`; read the last `assistant_text` to see what was
-asked, then add the entry.
 
 **Inspect before running:**
 ```bash
@@ -864,15 +687,6 @@ nb --compile flow.nb    # the program with its includes resolved, as JSONL; exit
   provider — but a tool already executing (bash/MCP) still runs to its own per-op timeout
   before the run stops. `loop`/`budget` values below their floor (threshold < 2,
   non-positive) are rejected by `--validate` (exit 1).
-- **`oracle` verdicts on a reasoning model.** The side call gives the model ~4k output
-  tokens because a thinking model spends its reasoning inside the cap: at 200 tokens a
-  local GLM returned an empty verdict every time. A verdict cut off before any text
-  arrives is reported as a warning and treated as `DONE`, so the run ends `ok` rather
-  than continuing on a guess — if you see that warning, the model needs more room, not a
-  different sheet. Expect a verdict to cost a few hundred output tokens on such models;
-  `budget tokens` bounds it like everything else. And a sheet entry that names the topic
-  but does not actually answer the question is a `MISS`, not a hit (§4.1, *Authoring a
-  sheet*).
 - **`approval sandbox bwrap` on a non-Linux / no-bwrap host** → hard-fail, exit 1.
 - **`mcp +server` naming a server that failed to start** → hard-fail, exit 1 (the
   program selected tools that will never arrive). A configured server that fails but

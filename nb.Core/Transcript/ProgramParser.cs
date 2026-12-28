@@ -51,9 +51,6 @@ public static class ProgramParser
                 case "harness":
                     events.Add(ParseHarness(RequireContent(verb, content, lineNo), lineNo));
                     break;
-                case "oracle":
-                    events.Add(ParseOracle(RequireContent(verb, content, lineNo), lineNo, includeResolver));
-                    break;
                 case "mcp":
                     events.Add(ParseSurface(new McpEvent(), content, lineNo));
                     break;
@@ -86,7 +83,7 @@ public static class ProgramParser
                     throw new ProgramParseException($"line {lineNo}: '{verb}' has structured fields — author it as JSONL bytecode, not source syntax.");
                 default:
                     throw new ProgramParseException(
-                        $"line {lineNo}: unknown directive '{verb}'. Known: provider, model, harness, oracle, mcp, tools, approval, loop, budget, system, user, assistant, run.");
+                        $"line {lineNo}: unknown directive '{verb}'. Known: provider, model, harness, mcp, tools, approval, loop, budget, system, user, assistant, run.");
             }
         }
 
@@ -213,27 +210,11 @@ public static class ProgramParser
     // ProgramEvaluator.ApplyBudget, not here — this only enforces the two-token shape
     // and an integer value. Keep the key list in the error message and that switch in
     // step, or the parse error advertises a set the evaluator does not honour.
-    // `oracle @sheet.md` attaches the sheet; `oracle provider <entry>` sends the side call
-    // to a named config entry instead of the subject's client. The sheet body travels on
-    // the event, not the path it came from, so a seed replays honestly once the file
-    // moves (plans/oracle-resolver.md).
-    private static OracleEvent ParseOracle(string content, int lineNo, Func<string, string>? includeResolver)
-    {
-        var (key, rest) = SplitVerb(content);
-        if (key == "provider")
-        {
-            if (rest.Length == 0)
-                throw new ProgramParseException($"line {lineNo}: 'oracle provider' needs a config entry name — got '{content}'.");
-            return new OracleEvent { Provider = rest };
-        }
-        return new OracleEvent { Sheet = ResolveContent(content, includeResolver) };
-    }
-
     private static BudgetEvent ParseBudget(string content, int lineNo)
     {
         var tokens = content.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length != 2)
-            throw new ProgramParseException($"line {lineNo}: 'budget' needs '<key> <value>' (tokens | tool_calls | wall_ms | oracle_turns) — got '{content}'.");
+            throw new ProgramParseException($"line {lineNo}: 'budget' needs '<key> <value>' (tokens | tool_calls | wall_ms) — got '{content}'.");
         if (!long.TryParse(tokens[1], out var value))
             throw new ProgramParseException($"line {lineNo}: 'budget {tokens[0]}' needs an integer value — got '{tokens[1]}'.");
         return new BudgetEvent { Key = tokens[0].ToLowerInvariant(), Value = value };

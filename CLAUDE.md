@@ -37,10 +37,6 @@ dotnet build && dotnet test --no-build
 
 # Integration evals. CI runs these too, so a green `dotnet test` is NOT enough.
 ./evals/run.sh --skip-llm
-
-# Oracle bench (not CI): the judge prompt against a real model, N samples per case.
-# Run it before and after touching OracleResolver.BuildPrompt. See evals/oracle-bench/README.md.
-./evals/oracle-bench/run.sh --provider LocalLlm --n 5
 ```
 
 Note: `dotnet run` from project root won't work - provider DLLs are discovered relative to the executable.
@@ -139,8 +135,6 @@ retired 2026-09-09, `plans/retire-the-repl.md`).
 
 `nb --acp <program>` is the same evaluator serving one ACP session: the program holds no
 `run`, and each `session/prompt` is one (`docs/conversation-program-cli.md` §8.2).
-`nb --judge --sheet <file>` runs no program: it judges the message on stdin as the oracle
-would and prints the verdict as JSON (§8.3), for proctor's simulated user.
 
 Full grammar/semantics: `docs/conversation-program-cli.md`; library API:
 `docs/conversation-program-api.md`.
@@ -159,8 +153,7 @@ CLI Exe (repo root):
 - `Facade/` - In-process library surface: `Nb.RunAsync(config, program, options) → RunResult` (the "one contract, three surfaces" entry point, a one-program `NbSession`), `NbSession` (one engine and conversation driven a program or a prompt at a time; what `--acp` serves), `NbProgramBuilder` (fluent program authoring), `NbRuntime` (the shared engine assembler — throws `NbStartupException` rather than exiting, suppresses chrome), `NbOptions` (incl. `ProvidersDirectory` for library hosts).
 - `ConversationManager.cs` - LLM interactions via Microsoft.Extensions.AI, MCP tool integration
 - `ProviderManager.cs` - AI provider discovery/loading (plugin architecture; injectable providers dir)
-- `ProgramEvaluator.cs` - Evaluates a conversation-program (the TranscriptEvent stream), including the oracle continuation loop
-- `AnswerSheet.cs` / `OracleResolver.cs` - The `oracle` directive's answer sheet and the side call that judges a finished turn against it (`plans/oracle-resolver.md`). The Mock provider's scripted verdict rides on `MOCK:oracle=`; the sentinel/marker literals are duplicated in `Providers/Mock` across the ALC boundary on purpose. `Nb.JudgeAsync` (`nb --judge`) is the same judgement outside a run
+- `ProgramEvaluator.cs` - Evaluates a conversation-program (the TranscriptEvent stream)
 - `Transcript/` - The wire schema (events, serializer, mapper, loader, program parser), `AtifWriter` (the journal as an ATIF v1.7 trajectory, `--trajectory`; the mapping is proctor's old `NbAtif`, plus per-step metrics), `AtifV2Writer` (the same journal as an ATIF v2 document built with Atif.Net, written when `--trajectory` names a `.jsonl` file; nb's own fields go under `org.dreamlands.nb`) and `RunJournal`, the run record written as it happens: `ConversationManager` journals each message as it enters history, approvals are stamped at decision time, and the transcript is the journal's events (history is only what the model sees; compaction rewrites it, not the record)
 - `Harness/` - The advertised tool surface. `NbHarness` (nb's own surface + the tool-execution capabilities) and `HarnessRegistry` (`nb`, the only harness and the default, plus the refusal for the costumes retired 2026-10-28 — `plans/atif-and-acp.md` stage 1). To test in another agent's harness, run that harness (a proctor arm)
 - `Acp/` - `AcpServer`: `nb --acp <program>`, nb as an ACP v1 agent on stdio for Harbor's bridge (`plans/atif-and-acp.md` stage 5). Hand-rolled JSON-RPC; one session per process; the journal's `Written` event streams as `session/update`
@@ -183,8 +176,7 @@ Other:
   and Sonnet 5.5 can't turn it off), the thinking counts against `max_tokens`, and the API
   returns it hidden. nb's cap is the entry's `MaxOutputTokens`, default 10000. Ask one for
   a whole program under that default and it can think for all 10000 and send no text at
-  all. Before 2026-12-14 nb ended such a turn `ok` with nothing said, and an answer sheet
-  read the silence as a pause and said "go ahead" until its turns ran out. Found when the
+  all. Before 2026-12-14 nb ended such a turn `ok` with nothing said. Found when the
   grillme exam (`/srv/aiwork/exams/grillme`) lost two Sonnet stages that way. Now the turn
   ends `max_output` (exit 3). Set `MaxOutputTokens` (e.g. 64000) on any entry that serves a
   Claude 5 model, and read `max_output` as "raise the cap", not "the model failed". The

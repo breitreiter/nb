@@ -56,8 +56,7 @@ Per-entry fields worth knowing:
   back. A prompt under the model's minimum (512 to 4096 tokens) is not cached and costs
   nothing extra. The trailer's `usage.cache_read` and `usage.cache_write` say what
   happened.
-- `Temperature`: sent on every call for that entry, including the oracle's side call
-  when the entry is the judge. Leave it unset on an entry for a Claude 5 model; those
+- `Temperature`: sent on every call for that entry. Leave it unset on an entry for a Claude 5 model; those
   models reject the parameter.
 
 ## Routing through an authenticated gateway

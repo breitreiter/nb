@@ -21,6 +21,8 @@ provenance:
   note: 2026-08-19 exploration; 2026-09-09 revision commits to a v1 shape and builds it (see Revisions)
 ---
 
+> Removed 2026-12-28 (branch ask-tool): nb no longer has an oracle; a simulated user is now an MCP tool the eval runner provides. Kept as history.
+
 # Oracle resolver — servicing the halt when a model asks the void a question
 
 ## Status — read this first if you are picking this up cold

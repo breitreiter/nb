@@ -50,15 +50,6 @@ public sealed record RunResult
     /// </summary>
     public int Denied { get; init; }
 
-    /// <summary>
-    /// How many times the oracle resolved a halt and continued the run. Mirrors
-    /// <c>oracle_turns</c> on the transcript trailer; zero without an <c>oracle</c>.
-    /// </summary>
-    public int OracleTurns { get; init; }
-
-    /// <summary>The oracle's last raw verdict, as the judge wrote it; null if no oracle was consulted. Mirrors <c>oracle_verdict</c> on the trailer.</summary>
-    public string? OracleVerdict { get; init; }
-
     /// <summary>Non-fatal evaluator warnings (unknown directive value, unbuildable client, …).</summary>
     /// <summary>
     /// The model that actually answered — the effective one, not the one the program
@@ -94,7 +85,7 @@ public sealed record RunResult
 
     /// <summary>
     /// Of <see cref="Duration"/>, how much was spent blocked on a provider: inference,
-    /// pacing, backoff, every retry, and the oracle's side call.
+    /// pacing, backoff and every retry.
     /// </summary>
     /// <remarks>
     /// The number worth reading is the difference. <c>Duration - ProviderTime</c> is the
@@ -115,7 +106,7 @@ public sealed record RunResult
     public IReadOnlyList<JournalEntry> Journal { get; init; } = Array.Empty<JournalEntry>();
 
     /// <summary>The run-level <c>result</c> event, as the JSONL output ends with it.</summary>
-    public ResultEvent Trailer() => TranscriptMapper.ResultTrailer(Events, ExitReason, Usage, Harness, Denied, Provider, OracleTurns, OracleVerdict,
+    public ResultEvent Trailer() => TranscriptMapper.ResultTrailer(Events, ExitReason, Usage, Harness, Denied, Provider,
         (long)Duration.TotalMilliseconds, (long)ProviderTime.TotalMilliseconds, Model, ProgramSha256, NbVersion, Cost);
 
     /// <summary>The run as an ATIF v2 trajectories document (<see cref="AtifV2Writer"/>), in Atif.Net's types.</summary>

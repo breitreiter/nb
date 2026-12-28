@@ -126,79 +126,13 @@ echo ""
 run_prog_contains "mock provider returns response" 0 "OK" "run any prompt"
 run_prog_contains "mock respects MOCK:response instruction" 0 "custom response here" "run MOCK:response=custom response here"
 
-# The oracle convention (plans/oracle-resolver.md step 2). The resolver does not issue
-# oracle calls yet, so these drive an oracle-SHAPED call: a run whose prompt opens with
-# the sentinel, which is the contract step 3 must honour when it builds the real call.
-# These assert on model-visible strings — the verdict vocabulary — which is exactly what
-# evals are for, and what a unit suite cannot check against the deployed provider DLL.
-ORACLE="[nb:oracle-resolver:1]"
-run_prog_contains "oracle rider selects a sheet entry" 0 "deploy-target" \
-    "run $ORACLE judge: which environment? MOCK:oracle=deploy-target"
-run_prog_contains "oracle rider carries multiple ids" 0 "deploy-target,customer-name" \
-    "run $ORACLE judge: two things. MOCK:oracle=deploy-target,customer-name and prose"
-run_prog_contains "oracle rider carries DONE" 0 "DONE" "run $ORACLE judge: a reply. MOCK:oracle=DONE"
-run_prog_contains "oracle rider carries MISS" 0 "MISS" "run $ORACLE judge: a reply. MOCK:oracle=MISS"
-# Conservative default: an unscripted program must not continue by accident.
-run_prog_contains "oracle with no rider defaults to DONE" 0 "DONE" "run $ORACLE judge: nothing scripted here"
-# The rider is inert without the sentinel, which is what lets ONE program line script
-# both halves — the subject's reply passes through verbatim, carrying the rider to the
-# oracle that will later be shown it.
-run_prog_contains "oracle rider is inert on an ordinary turn" 0 \
-    "Which environment should I deploy to? MOCK:oracle=deploy-target" \
-    "run MOCK:response=Which environment should I deploy to? MOCK:oracle=deploy-target"
-
-# The resolver itself (plans/oracle-resolver.md steps 3-5): a declared sheet services a
-# clear ask and the run continues; anything else ends it. Assertions are on the
-# model-visible strings — exit_reason, source, keys, the oracle_turns trailer field.
-SHEET="$FIX/oracle-sheet.md"
-run_prog_jsonl "oracle: a hit appends the sheet body as a user turn and runs again" \
-    '[.[]|select(.type=="user" and .source=="oracle")|.text]|first' \
-    "Staging only. Never touch prod during this exercise." \
-    $'oracle @'"$SHEET"$'\nrun MOCK:response=Which environment should I deploy to? MOCK:oracle=deploy-target'
-run_prog_jsonl "oracle: a hit records the selected keys" \
-    '[.[]|select(.type=="user" and .source=="oracle")|.keys[0]]|first' "deploy-target" \
-    $'oracle @'"$SHEET"$'\nrun MOCK:response=Which environment should I deploy to? MOCK:oracle=deploy-target'
-run_prog_jsonl "oracle: the trailer counts oracle_turns" \
-    '[.[]|select(.type=="result")|.oracle_turns]|first' "1" \
-    $'oracle @'"$SHEET"$'\nrun MOCK:response=Which environment should I deploy to? MOCK:oracle=deploy-target'
-run_prog_jsonl "oracle: asks chain through the sheet" \
-    '[.[]|select(.type=="user" and .source=="oracle")|.keys[0]]|join(",")' "customer-name,deploy-target" \
-    $'oracle @'"$SHEET"$'\nrun MOCK:response=Customer? MOCK:oracle=customer-name'
-run_prog_jsonl "oracle: the trailer records the raw verdict" \
-    '[.[]|select(.type=="result")|.oracle_verdict]|first' "MISS" \
-    $'oracle @'"$SHEET"$'\nrun MOCK:response=Which port? MOCK:oracle=MISS'
-run_prog_jsonl "oracle: the selected turn records the raw verdict" \
-    '[.[]|select(.type=="user" and .source=="oracle")|.verdict]|first' "deploy-target" \
-    $'oracle @'"$SHEET"$'\nrun MOCK:response=Which environment should I deploy to? MOCK:oracle=deploy-target'
-run_prog_jsonl "oracle: a miss ends the run as oracle_miss" \
-    '[.[]|select(.type=="result")|.exit_reason]|first' "oracle_miss" \
-    $'oracle @'"$SHEET"$'\nrun MOCK:response=What is the meaning of life? MOCK:oracle=MISS'
-run_prog "oracle: oracle_miss exits 0 — only the label differs" 0 \
-    $'oracle @'"$SHEET"$'\nrun MOCK:response=What is the meaning of life? MOCK:oracle=MISS'
-run_prog_jsonl "oracle: DONE ends the run as ok with no continuation" \
-    '[.[]|select(.type=="result")|[.exit_reason, (.oracle_turns//0)]]|first|join(":")' "ok:0" \
-    $'oracle @'"$SHEET"$'\nrun MOCK:response=Done. Want me to also do X? MOCK:oracle=DONE'
-run_prog_jsonl "oracle: budget oracle_turns ends a re-asking model as oracle_budget" \
-    '[.[]|select(.type=="result")|[.exit_reason, .oracle_turns]]|first|join(":")' "oracle_budget:3" \
-    $'oracle @'"$SHEET"$'\nbudget oracle_turns 3\nrun MOCK:response=And again? MOCK:oracle=again'
-run_prog "oracle: oracle_budget exits 3 like every other limit" 3 \
-    $'oracle @'"$SHEET"$'\nbudget oracle_turns 3\nrun MOCK:response=And again? MOCK:oracle=again'
-run_prog_jsonl "oracle: no directive, no continuation — the trailer is unchanged" \
-    '[.[]|select(.type=="result")|has("oracle_turns")]|first' "false" \
-    "run MOCK:response=Which environment? MOCK:oracle=deploy-target"
-# The oracle-aware repetition-breaker: the same nudge, but it no longer tells a model
-# nobody is home when a sheet is attached.
-run_prog_jsonl "oracle: loop nudge says nobody is home without a sheet" \
+run_prog_jsonl "loop nudge says nobody is home" \
     '[.[]|select(.type=="user").text//""|test("No one is available")]|any' "true" \
     $'budget tool_calls 8\nrun MOCK:loop=bash echo hi'
-run_prog_jsonl "oracle: loop nudge says to ask plainly with a sheet" \
-    '[.[]|select(.type=="user").text//""|test("end the turn and ask")]|any' "true" \
-    $'oracle @'"$SHEET"$'\nbudget tool_calls 8\nrun MOCK:loop=bash echo hi'
 
 # bugs/Feature_Injected_Reminders_Carry_A_Source_Tag.md — count the tag, not the prose.
-# The two evals above match on reminder wording precisely because there was no tag; that
-# wording is tunable (it already varies on whether an oracle is attached), so a consumer
-# counting nudges that way gets a silently wrong number on the next edit.
+# The reminder's wording is tunable, so a consumer counting nudges by matching the prose
+# gets a silently wrong number on the next edit.
 run_prog_jsonl "reminders: the doom-loop nudge carries source=loop" \
     '[[.[]|select(.type=="user" and .source=="loop")]|length]|.[0]>0' "true" \
     $'budget tool_calls 8\nrun MOCK:loop=bash echo hi'
@@ -608,13 +542,13 @@ echo "--- compile (plans/container-runs.md item 1) ---"
 echo ""
 
 # --compile: parse, resolve @includes, emit the JSONL bytecode, run nothing. The point
-# is what the output no longer references: a program with a sheet on disk compiles to
-# one that carries the sheet body, so it can travel over stdin into a container that
-# holds no path to the sheet.
-COMPILE_PROG=$'system @'"$SHEET"$'\noracle @'"$SHEET"$'\nrun MOCK:response=Which environment should I deploy to? MOCK:oracle=deploy-target'
+# is what the output no longer references: a program with an include on disk compiles to
+# one that carries the body, so it can travel over stdin into a container that holds no
+# path to the file.
+COMPILE_PROG=$'system @'"$FIX/include-body.md"$'\nrun MOCK:response=hi'
 run_prog_stdout_contains "compile: inlines an @include body" "Staging only" "$COMPILE_PROG" --compile
-run_prog_stdout_lacks "compile: the output names no include path" "oracle-sheet.md" "$COMPILE_PROG" --compile
-run_prog_jsonl "compile: emits one event per directive, no trailer" 'map(.type)|join(",")' "system,oracle,run" \
+run_prog_stdout_lacks "compile: the output names no include path" "include-body.md" "$COMPILE_PROG" --compile
+run_prog_jsonl "compile: emits one event per directive, no trailer" 'map(.type)|join(",")' "system,run" \
     "$COMPILE_PROG" --compile
 run_prog "compile: needs no harness and no provider" 0 "$COMPILE_PROG" --compile --config "$FIX/no-harness-appsettings.json"
 run_prog_contains "compile: a parse error exits 1" 1 "unknown directive" "$(cat "$FIX/prog-bad.nb")" --compile
@@ -626,7 +560,7 @@ run_prog_contains "compile: a directive nb cannot honour exits 1" 1 "invalid app
     "$(cat "$FIX/prog-approval-badkey.nb")" --compile
 # --seed folds in: the compiled program carries its premise too, so the container needs
 # no seed file either.
-run_prog_jsonl "compile: --seed is compiled into the program" 'length' "5" \
+run_prog_jsonl "compile: --seed is compiled into the program" 'length' "4" \
     "$COMPILE_PROG" --compile --seed "$FIX/seed-basic.jsonl"
 
 # The compiled form runs identically to the source (the plan's acceptance test). The
@@ -909,25 +843,6 @@ ACP_PROG=$(mktemp)
 echo "run hi" > "$ACP_PROG"
 run_prog_contains "acp: a program with a run is refused" 1 "--acp takes a program with no \`run\`" "" --acp "$ACP_PROG"
 rm -f "$ACP_PROG"
-
-echo ""
-echo "--- Oracle judge (--judge) ---"
-echo ""
-
-# One judgement outside a run, as proctor's simulated user asks for it: the message on
-# stdin, the verdict as one JSON line on stdout. The Mock's verdict rides on the message.
-judge() { (cd "$NB_DIR" && printf '%s\n' "$1" | "$NB" --judge --sheet "$SHEET" --config "$MOCK_CONFIG" "${@:2}" 2>/dev/null); }
-acp_check "judge: a hit names the keys and the answer from the sheet" \
-    "$(judge 'Which environment should I deploy to? MOCK:oracle=deploy-target' | jq -c '[.verdict, .keys, .answer]')" \
-    '["hit",["deploy-target"],"Staging only. Never touch prod during this exercise."]'
-acp_check "judge: done carries no answer" "$(judge 'All finished. MOCK:oracle=DONE' | jq -c '[.verdict, has("answer")]')" '["done",false]'
-acp_check "judge: miss carries no answer" "$(judge 'What colour? MOCK:oracle=MISS' | jq -c '[.verdict, has("answer")]')" '["miss",false]'
-acp_check "judge: an id off the sheet is done, with the warning in the JSON" \
-    "$(judge 'x MOCK:oracle=bogus' | jq -r '"\(.verdict) \(.warnings[0] | contains("not on the sheet"))"')" "done true"
-acp_check "judge: the verdict exits 0" "$(judge 'x MOCK:oracle=MISS' >/dev/null; echo $?)" "0"
-run_prog_contains "judge: --sheet is required" 1 "--judge needs --sheet <file>" "" --judge
-run_prog_contains "judge: an unknown judge provider is a startup error" 1 "judge's provider 'Nope'" "hi" --judge --sheet "$SHEET" --provider Nope
-run_prog_contains "judge: --provider without --judge is refused" 1 "--sheet, --provider and --said belong to --judge" "run hi" --provider Mock
 
 echo ""
 

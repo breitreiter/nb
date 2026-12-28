@@ -275,65 +275,13 @@ public class ConversationManager
     }
 
     // Every message enters the model's view and the record together.
-    private void Append(AIChatMessage message, RoundMetrics? round = null, string? source = null, OracleAnswer? oracle = null, string? thinking = null)
+    private void Append(AIChatMessage message, RoundMetrics? round = null, string? source = null, string? thinking = null)
     {
         _conversationHistory.Add(message);
-        Journal.Append(message, round, source, oracle, thinking);
+        Journal.Append(message, round, source, thinking);
     }
 
-    // ---- Oracle seams (plans/oracle-resolver.md). The loop itself lives in
-    // ProgramEvaluator; these are the three things it needs from the conversation:
-    // a side call on the current client, a way to append the scripted user's turn
-    // so the transcript can tell it apart, and a way to end the run with a reason.
-
-    private bool _oracleAvailable;
-
-    /// <summary>The last assistant prose in history, or empty — what the oracle is shown.</summary>
-    public string LastAssistantText =>
-        _conversationHistory.LastOrDefault(m => m.Role == ChatRole.Assistant && !string.IsNullOrEmpty(m.Text))?.Text ?? "";
-
-    /// <summary>
-    /// Whether an <c>oracle</c> is declared for subsequent runs. Only the doom-loop
-    /// reminder reads it: "No one is available to answer a question mid-run" is true on a
-    /// bare program and false the moment a sheet is attached, and the reminder is a string
-    /// a model reads and acts on.
-    /// </summary>
-    public void SetOracleAvailable(bool available) => _oracleAvailable = available;
-
-    /// <summary>
-    /// A model call OUTSIDE the conversation, on the current client — the oracle
-    /// verdict. Same move as the summarisation call: its own message list, nothing
-    /// appended to history. Its tokens count toward the session total like every other
-    /// round-trip the run paid for.
-    /// </summary>
-    public async Task<ChatResponse> SideCallAsync(IList<AIChatMessage> messages, ChatOptions options, CancellationToken cancellationToken = default, IChatClient? client = null)
-    {
-        client ??= _client;
-        if (client == null) return new ChatResponse();
-        var response = await client.GetResponseAsync(messages, options, cancellationToken);
-        var (input, output, total, _) = MeasureOrEstimateUsage(response, options.Tools);
-        NoteCacheUsage(response);
-        ChargeCost(input, output);
-        _sessionInputTokens += input;
-        _sessionOutputTokens += output;
-        _sessionTotalTokens += total;
-        _sessionHadUsage = true;
-        return response;
-    }
-
-    /// <summary>
-    /// Append the scripted user's reply — the sheet bodies the oracle selected — as an
-    /// ordinary user message, and remember which message it was so the transcript can
-    /// mark it <c>source: oracle</c>. It is a plain user turn on the wire on purpose:
-    /// that is what lets a resolved run replay from its own transcript.
-    /// </summary>
-    public void AppendOracleAnswer(string text, IReadOnlyList<string> keys, string verdict, IReadOnlyList<string> hinted)
-    {
-        Append(new AIChatMessage(ChatRole.User, text), oracle: new OracleAnswer(keys, verdict, hinted));
-        RenderMarkdown(hinted.Count > 0 ? $"*(oracle, briefs: {string.Join(", ", hinted)})* {text}" : $"*(oracle: {string.Join(", ", keys)})* {text}");
-    }
-
-    /// <summary>End the run with a reason the conversation itself did not produce (<c>oracle_miss</c>, <c>oracle_budget</c>).</summary>
+    /// <summary>End the run with a reason the conversation itself did not produce (<c>cancelled</c> between runs).</summary>
     public void SetOutcome(string reason) => LastOutcome = reason;
 
     /// <summary>Summed token usage across the whole invocation (all runs, all tool-loop round-trips), or null if no run happened.</summary>
@@ -817,9 +765,7 @@ public class ConversationManager
                 string? nextInjectedReminder = null;
                 if (_doomLoopEnabled && _doomLoopDetector.DetectLoop() is int reps)
                 {
-                    var reminder = $"<system_reminder>You appear to be stuck in a repetitive loop ({reps} similar tool-call sequences at the tail of this turn). You are not making progress. Options: (1) reconsider your approach, (2) try a different tool or different arguments, (3) stop and end the turn, stating plainly what is blocked and what you would need to proceed. " + (_oracleAvailable
-                        ? "If you need information from the user, end the turn and ask for it plainly; an answer may follow."
-                        : "No one is available to answer a question mid-run.") + "</system_reminder>";
+                    var reminder = $"<system_reminder>You appear to be stuck in a repetitive loop ({reps} similar tool-call sequences at the tail of this turn). You are not making progress. Options: (1) reconsider your approach, (2) try a different tool or different arguments, (3) stop and end the turn, stating plainly what is blocked and what you would need to proceed. No one is available to answer a question mid-run.</system_reminder>";
                     // Tagged so a consumer counting nudges needn't regex the prose.
                     // bugs/Feature_Injected_Reminders_Carry_A_Source_Tag.md
                     Append(new AIChatMessage(ChatRole.User, reminder), source: "loop");
@@ -843,8 +789,7 @@ public class ConversationManager
 
                 // Cut off at the output cap: what it said is kept, and the turn did not
                 // finish. Ending "ok" would hand a half reply (or, from a thinking model
-                // that spent the cap thinking, none) to whoever answers next, and an
-                // answer sheet reads silence as a pause and says "go ahead" again.
+                // that spent the cap thinking, none) to whoever answers next.
                 if (response.FinishReason == ChatFinishReason.Length)
                 {
                     AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]⚠ The reply reached the output cap ({_maxOutputTokens} tokens) and was cut off. A provider entry raises it with MaxOutputTokens.[/]");

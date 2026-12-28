@@ -83,7 +83,7 @@ public class AtifWriterTests
         journal.Append(new ChatMessage(ChatRole.System, "be terse"));
         journal.Append(new ChatMessage(ChatRole.User, [new TextContent("look"), new DataContent(new byte[] { 1 }, "image/png")]));
         journal.Append(new ChatMessage(ChatRole.Assistant, "plan\n```json\n{\"a\":1}\n```"), round, thinking: "weigh it");
-        journal.Append(new ChatMessage(ChatRole.User, "prod"), oracle: new OracleAnswer(["env"], "env", []));
+        journal.Append(new ChatMessage(ChatRole.User, "you are looping"), source: "loop");
         journal.Append(new ChatMessage(ChatRole.Assistant, "nb's own note"));
 
         var t = AtifWriter.Write(journal.Entries, TranscriptMapper.ResultTrailer(journal.Events, nbVersion: "1.2.3+abc", model: "m"), "nb-test");
@@ -96,8 +96,7 @@ public class AtifWriterTests
         Assert.Equal(1, (int)steps[2]["extra"]!["assistant_json"]!["a"]!);
         Assert.Equal(0.25, (double)steps[2]["metrics"]!["cost_usd"]!);
         Assert.True((bool)steps[2]["metrics"]!["extra"]!["estimated"]!);
-        Assert.Equal("oracle", (string)steps[3]["extra"]!["source"]!);
-        Assert.Equal(["env"], steps[3]["extra"]!["keys"]!.AsArray().Select(k => (string)k!));
+        Assert.Equal("loop", (string)steps[3]["extra"]!["source"]!);
 
         // A message nb wrote, not a model: no model call, so nothing to measure. Omitted, not 0:
         // 0 would claim a deterministic dispatch, which a fabricated-history turn is not either.
@@ -108,7 +107,7 @@ public class AtifWriterTests
 
     // Directives configure a run and are never journaled; the trailer goes under extra.result.
     private static readonly HashSet<string> NotJournaled =
-        ["run", "provider", "model", "harness", "mcp", "tools", "approval", "loop", "budget", "oracle", "result"];
+        ["run", "provider", "model", "harness", "mcp", "tools", "approval", "loop", "budget", "result"];
 
     // The writer throws on an event type it does not map, so a new conversation event needs a
     // mapping before any --trajectory run can emit it.

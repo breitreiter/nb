@@ -13,8 +13,7 @@ public class ProviderManager
 
     /// <summary>
     /// Time this run spent blocked on a provider. A ProviderManager is built once per
-    /// run, so every client it hands out — including mid-program swaps and the oracle's
-    /// side call — accumulates into one total without threading a parameter through the
+    /// run, so every client it hands out — including mid-program swaps — accumulates into one total without threading a parameter through the
     /// evaluator.
     /// </summary>
     public ProviderTime ProviderTime { get; } = new();

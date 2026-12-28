@@ -58,7 +58,6 @@ public static class AtifV2Writer
                     var userStep = Add(entry, "user");
                     Say(userStep, Text(user));
                     if (user.Source is not null) Own(userStep)["source"] = user.Source;
-                    if (user.Keys is not null) Own(userStep)["keys"] = new JsonArray([.. user.Keys.Select(k => (JsonNode)k)]);
                     break;
                 case AssistantTextEvent text:
                     Say(AgentStep(entry), Text(text));

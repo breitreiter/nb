@@ -187,73 +187,12 @@ public class ProgramParserTests
         Assert.Equal("RESOLVED PROMPT", Assert.IsType<SystemEvent>(events[0]).Text);
     }
 
+    // The oracle was removed 2026-12-28; its directive is refused like any unknown one.
     [Fact]
-    public void Oracle_AtFile_CarriesResolvedSheetNotThePath()
+    public void Oracle_IsAnUnknownDirective()
     {
-        // The whole point of the directive's wire shape: a transcript that recorded only
-        // the filename would record a run nobody can reproduce once the file moves.
-        var events = ProgramParser.Parse("oracle @answers.md",
-            path => path == "answers.md" ? "## deploy-target\nStaging only.\n" : "?");
-
-        var e = Assert.IsType<OracleEvent>(events[0]);
-        Assert.Equal("## deploy-target\nStaging only.\n", e.Sheet);
-        Assert.DoesNotContain("answers.md", e.Sheet);
-    }
-
-    [Fact]
-    public void Oracle_InlineSingleLineSheet_StaysLiteral()
-    {
-        var e = Assert.IsType<OracleEvent>(ProgramParser.Parse("oracle ## t")[0]);
-        Assert.Equal("## t", e.Sheet);
-    }
-
-    // A sheet is a multi-line markdown document, and source syntax is line-oriented: a
-    // bare newline starts a new directive, so the second line parses as a verb. The sheet
-    // therefore arrives by @file in practice (or by backslash continuation, below), which
-    // is the authoring story the design assumes anyway — a human-authored .md attached to
-    // the program. Pinned so the constraint is discovered here rather than by a user
-    // whose second heading turns into "unknown directive '##'".
-    [Fact]
-    public void Oracle_InlineMultiLineSheet_IsNotExpressible()
-    {
-        var ex = Assert.Throws<ProgramParseException>(() => ProgramParser.Parse("oracle ## t\nbody"));
-        Assert.Contains("unknown directive", ex.Message);
-    }
-
-    [Fact]
-    public void Oracle_InlineSheet_CanUseLineContinuation()
-    {
-        var e = Assert.IsType<OracleEvent>(ProgramParser.Parse("oracle ## t\\\nbody")[0]);
-        Assert.Equal("## t\nbody", e.Sheet);
-    }
-
-    [Fact]
-    public void Oracle_WithNoContent_Throws()
-    {
-        Assert.Throws<ProgramParseException>(() => ProgramParser.Parse("oracle"));
-    }
-
-    [Fact]
-    public void Oracle_Provider_NamesTheJudgeEntry_AndCarriesNoSheet()
-    {
-        var e = Assert.IsType<OracleEvent>(ProgramParser.Parse("oracle provider LocalCoder")[0]);
-        Assert.Equal("LocalCoder", e.Provider);
-        Assert.Null(e.Sheet);
-    }
-
-    [Fact]
-    public void Oracle_Provider_WithNoEntryName_Throws()
-    {
-        var ex = Assert.Throws<ProgramParseException>(() => ProgramParser.Parse("oracle provider"));
-        Assert.Contains("oracle provider", ex.Message);
-    }
-
-    [Fact]
-    public void Budget_OracleTurns_Parses()
-    {
-        var e = Assert.IsType<BudgetEvent>(ProgramParser.Parse("budget oracle_turns 8")[0]);
-        Assert.Equal("oracle_turns", e.Key);
-        Assert.Equal(8, e.Value);
+        var ex = Assert.Throws<ProgramParseException>(() => ProgramParser.Parse("oracle @answers.md"));
+        Assert.Contains("unknown directive 'oracle'", ex.Message);
     }
 
     [Fact]

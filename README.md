@@ -37,7 +37,7 @@ inspect afterwards.
 | [`docs/conversation-program-api.md`](docs/conversation-program-api.md) | Running programs in-process from C# via `nb.Core`. |
 | [`docs/providers.md`](docs/providers.md) | Shipped providers, selecting one, gateway routing, the Azure variants, writing your own. |
 | [`docs/mcp.md`](docs/mcp.md) | Configuring MCP servers, auth headers, the built-in test server. |
-| [`docs/testing.md`](docs/testing.md) | The Mock provider, fake tools, the eval suite, the oracle bench. |
+| [`docs/testing.md`](docs/testing.md) | The Mock provider, fake tools, the eval suite. |
 | [`docs/distribution.md`](docs/distribution.md) | Publishing self-contained binaries, the container image, and what ships in them. |
 | [`docs/containers.md`](docs/containers.md) | Running nb in a container: the image, the invocation, file ownership, the network, and what nb leaves in the model's reach. |
 
@@ -156,7 +156,7 @@ nb flow.nb 2>/dev/null | jq -r 'select(.type=="assistant_text").text'
 
 Color is disabled when stdout is redirected or `NO_COLOR` is set. Exit codes: `0`
 success, `2` provider error, `3` turn aborted on a budget, limit, or repeated failures,
-`4` approval denied. The fine-grained reason (`token_budget`, `oracle_miss`, and so on)
+`4` approval denied. The fine-grained reason (`token_budget`, `max_output`, and so on)
 is on the transcript's `result` trailer as `exit_reason`.
 
 The program format and the transcript format are the same schema: `--output jsonl`
@@ -176,7 +176,7 @@ tokens on it.
 
 Each line is `<verb> <content>`:
 
-- **Config directives** (`provider`, `model`, `oracle`, `mcp`, `tools`,
+- **Config directives** (`provider`, `model`, `mcp`, `tools`,
   `approval`, `loop`, `budget`) set the envelope going forward.
 - **Turn directives** (`system`, `user`, `assistant`) append messages.
 - **`run`** invokes the model on the accumulated state. `run <text>` is shorthand for a
@@ -204,9 +204,7 @@ The directives in brief, each covered in full in the
   `tools none`, `mcp +figma`). Native tools are all on by default; MCP servers are
   exposed only when named.
 - **`loop` and `budget`** are run-level ceilings: a doom-loop nudge, and hard limits on
-  tokens, tool calls, wall-clock, and oracle turns.
-- **`oracle @sheet.md`** attaches an answer sheet, a scripted user that answers when
-  the model stops and asks a question. `oracle provider <entry>` picks the judge model.
+  tokens, tool calls, and wall-clock.
 - **`approval`** is a declarative allow-list. An unmatched tool call is denied and
   recorded, never asked about. Any run that means to search needs
   `approval search allow`.

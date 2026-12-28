@@ -45,25 +45,12 @@ public sealed record UserEvent : MessageEvent
     public override string Type => "user";
 
     /// <summary>
-    /// Enrichment: who authored this turn when it was not the program. <c>"oracle"</c>
-    /// for a turn the answer sheet supplied (plans/oracle-resolver.md). Omitted for an
-    /// ordinary user turn, so a plain transcript is unchanged; ignored on seed-load, like
-    /// every enrichment field — the turn replays as an ordinary user message, which is
-    /// what makes a resolved run reproducible.
+    /// Enrichment: which of nb's injected reminders this turn is (<c>"loop"</c>,
+    /// <c>"todo"</c>). Omitted for an ordinary user turn, so a plain transcript is
+    /// unchanged; ignored on seed-load, like every enrichment field — the turn replays
+    /// as an ordinary user message.
     /// </summary>
     public string? Source { get; init; }
-
-    /// <summary>Enrichment: the sheet entry ids whose bodies this turn gave in full.</summary>
-    public IReadOnlyList<string>? Keys { get; init; }
-
-    /// <summary>
-    /// Enrichment: the entry ids this turn gave only the brief of, because the selection
-    /// was over the sheet's limit. <see cref="Keys"/> is then empty. Omitted otherwise.
-    /// </summary>
-    public IReadOnlyList<string>? Hinted { get; init; }
-
-    /// <summary>Enrichment: the oracle's raw verdict text that selected this turn, as the judge wrote it.</summary>
-    public string? Verdict { get; init; }
 }
 
 public sealed record AssistantTextEvent : MessageEvent
@@ -180,41 +167,6 @@ public sealed record HarnessEvent : TranscriptEvent
 }
 
 /// <summary>
-/// Attach an answer sheet: the scripted user who services a halt when the model stops
-/// and asks for information mid-run. See plans/oracle-resolver.md.
-///
-/// The event carries the sheet's <em>resolved body</em>, not the path it came from.
-/// <c>oracle @answers.md</c> is expanded at parse time by the same whole-content
-/// include the message directives use, and the text travels on the event — following
-/// the costume preamble, which materialises as ordinary system messages so a
-/// <c>--seed</c> replay reproduces the run even after the source file moves or changes.
-/// An answer sheet has exactly that property: it is an input to the run's behaviour, so
-/// a transcript recording only a filename records a run nobody can reproduce.
-///
-/// A program that attaches a sheet and never triggers a resolution runs, seeds and
-/// replays identically to one that doesn't; one that does gets the oracle's answers as
-/// ordinary <see cref="UserEvent"/>s marked <c>source: oracle</c>.
-/// </summary>
-/// <summary>What the oracle selected for one user turn: the ids, and the raw verdict that named them.</summary>
-public sealed record OracleAnswer(IReadOnlyList<string> Keys, string Verdict, IReadOnlyList<string> Hinted);
-
-public sealed record OracleEvent : TranscriptEvent
-{
-    public override string Type => "oracle";
-
-    /// <summary>The answer sheet's markdown body — headed sections keyed by topic. Null on the <c>oracle provider</c> form.</summary>
-    public string? Sheet { get; init; }
-
-    /// <summary>
-    /// The config entry the oracle's side call goes to (<c>oracle provider &lt;entry&gt;</c>),
-    /// or null to judge on the subject's own client. Lets a cheap or fast judge sit beside
-    /// an expensive subject, and lets the judge be measured on its own: a Mock subject
-    /// replaying a fixed message against a real oracle (evals/oracle-bench).
-    /// </summary>
-    public string? Provider { get; init; }
-}
-
-/// <summary>
 /// A tool-surface directive with delta semantics: <see cref="Add"/> /
 /// <see cref="Remove"/> toggle named members and <see cref="Reset"/> (the source
 /// <c>none</c> token) clears the surface. Presets establish a baseline; a program
@@ -276,9 +228,8 @@ public sealed record LoopEvent : TranscriptEvent
 /// A resource-budget directive: <c>budget &lt;key&gt; &lt;value&gt;</c> where key is
 /// <c>tokens</c> (session-cumulative token ceiling — the run aborts with
 /// <see cref="ExitReasons.TokenBudget"/> once total usage crosses it),
-/// <c>tool_calls</c> (a per-turn override of the tool-call cap), <c>wall_ms</c>
-/// (wall-clock ceiling) or <c>oracle_turns</c> (how many times an
-/// <see cref="OracleEvent"/> may resolve a halt and continue the run). Run-level.
+/// <c>tool_calls</c> (a per-turn override of the tool-call cap) or <c>wall_ms</c>
+/// (wall-clock ceiling). Run-level.
 /// </summary>
 public sealed record BudgetEvent : TranscriptEvent
 {
@@ -300,7 +251,7 @@ public sealed record ResultEvent : TranscriptEvent
 
     /// <summary>
     /// Of <see cref="DurationMs"/>, the part spent blocked on a provider: inference,
-    /// pacing, backoff, retries, and the oracle's side call. One bucket on purpose —
+    /// pacing, backoff and retries. One bucket on purpose —
     /// a consumer cannot act on *why* a provider was slow, only on the complement.
     /// <c>duration_ms - provider_ms</c> is the run's own work, where a slow tool call
     /// shows up. bugs/Trailer_Never_Carries_Duration.md
@@ -360,21 +311,6 @@ public sealed record ResultEvent : TranscriptEvent
     /// envelope without replaying it call by call.
     /// </summary>
     public int? Denied { get; init; }
-
-    /// <summary>
-    /// How many times the oracle resolved a halt and continued the run. Omitted when zero,
-    /// so a run without an oracle (or one that never asked) has an unchanged trailer.
-    /// </summary>
-    public int? OracleTurns { get; init; }
-
-    /// <summary>
-    /// The oracle's last raw verdict, as the judge wrote it — the one that ended the run
-    /// (<c>DONE</c>, <c>MISS</c>, or whatever unreadable text was treated as <c>DONE</c>).
-    /// Omitted when no oracle was consulted. Tells "the sheet lacks this topic" from "the
-    /// judge could not read the ask" without replaying the call
-    /// (bugs/Oracle_Misses_A_Proposal_Awaiting_Confirmation.md).
-    /// </summary>
-    public string? OracleVerdict { get; init; }
 }
 
 /// <summary>Token usage on the run-level <see cref="ResultEvent"/> trailer.</summary>

@@ -197,12 +197,10 @@ public class AcpServerTests
 
     [Theory]
     [InlineData(ExitReasons.Ok, "end_turn")]
-    [InlineData(ExitReasons.OracleMiss, "end_turn")]
     [InlineData(ExitReasons.TimeBudget, "end_turn")]
     [InlineData(ExitReasons.ApprovalDenied, "end_turn")]
     [InlineData(ExitReasons.MaxToolCalls, "max_turn_requests")]
     [InlineData(ExitReasons.ToolErrorLimit, "max_turn_requests")]
-    [InlineData(ExitReasons.OracleBudget, "max_turn_requests")]
     [InlineData(ExitReasons.TokenBudget, "max_tokens")]
     [InlineData(ExitReasons.Cancelled, "cancelled")]
     [InlineData(ExitReasons.ProviderError, null)]

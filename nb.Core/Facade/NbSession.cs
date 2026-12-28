@@ -74,8 +74,8 @@ public sealed class NbSession : IDisposable
     }
 
     /// <summary>
-    /// One prompt, as a <c>run</c> with that prompt would be: the same budgets, loop
-    /// detection and oracle.
+    /// One prompt, as a <c>run</c> with that prompt would be: the same budgets and loop
+    /// detection.
     /// </summary>
     public Task PromptAsync(ChatMessage prompt, CancellationToken cancellationToken = default) =>
         Timed(() => _evaluator.PromptAsync(prompt, cancellationToken));
@@ -123,8 +123,6 @@ public sealed class NbSession : IDisposable
             Provider = conversation.GetCurrentProvider(),
             Harness = _evaluator.Harness == HarnessRegistry.Default ? null : _evaluator.Harness,
             Denied = conversation.Approvals.DeniedCount,
-            OracleTurns = _evaluator.OracleTurnsUsed,
-            OracleVerdict = _evaluator.OracleVerdict,
             Model = conversation.GetCurrentModel(),
             Cost = conversation.TotalCost,
             Duration = _busy,

@@ -6,9 +6,8 @@ namespace nb.Tests;
 
 // A reply cut off at the output cap. The cap was a fixed 10,000 tokens, and a thinking
 // model asked for a whole program spent all of it thinking: the reply came back with no
-// text and finish reason length, nb ended the run "ok" with nothing said, and an answer
-// sheet beside it read the silence as a pause and answered "go ahead" until its turns ran
-// out. A cut-off reply now ends the run as max_output, and a provider entry sets its cap.
+// text and finish reason length, and nb ended the run "ok" with nothing said. A cut-off
+// reply now ends the run as max_output, and a provider entry sets its cap.
 public class MaxOutputTests
 {
     private static IConfiguration Config(string? mockCap = null, string? bigCap = null) =>
@@ -22,11 +21,6 @@ public class MaxOutputTests
             ["ChatProviders:1:Provider"] = "Mock",
             ["ChatProviders:1:MaxOutputTokens"] = bigCap,
         }).Build();
-
-    private const string Sheet = """
-        ## go-ahead
-        That sounds right. Go ahead.
-        """;
 
     [Fact]
     public async Task CutOffReply_EndsTheRunAsMaxOutput_AndKeepsItsText()
@@ -44,16 +38,6 @@ public class MaxOutputTests
         var r = await Nb.Program().Run("MOCK:length=").RunAsync(Config(), NbFacadeTests.Options());
 
         Assert.Equal(ExitReasons.MaxOutput, r.ExitReason);
-    }
-
-    [Fact]
-    public async Task CutOffReply_IsNotAnsweredByTheOracle()
-    {
-        var r = await Nb.Program().Oracle(Sheet).Run("MOCK:length=Here is the script MOCK:oracle=go-ahead")
-            .RunAsync(Config(), NbFacadeTests.Options());
-
-        Assert.Equal(ExitReasons.MaxOutput, r.ExitReason);
-        Assert.Equal(0, r.OracleTurns);
     }
 
     [Fact]

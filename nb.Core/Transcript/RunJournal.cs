@@ -38,11 +38,11 @@ public sealed class RunJournal
     /// Journal a message as it enters history. <paramref name="round"/> is the model round
     /// that produced it (assistant messages only; null for anything nb or the program
     /// authored). <paramref name="source"/> tags a user message nb injected (<c>loop</c>,
-    /// <c>todo</c>); <paramref name="oracle"/> marks the oracle's answer.
+    /// <c>todo</c>).
     /// <paramref name="thinking"/> is the round's reasoning, recorded before the message
     /// and at its turn; history does not carry it.
     /// </summary>
-    public void Append(ChatMessage message, RoundMetrics? round = null, string? source = null, OracleAnswer? oracle = null, string? thinking = null)
+    public void Append(ChatMessage message, RoundMetrics? round = null, string? source = null, string? thinking = null)
     {
         if (message.Role != ChatRole.Tool && _started) _turn++;
         _started = true;
@@ -54,7 +54,6 @@ public sealed class RunJournal
         {
             var tagged = e switch
             {
-                UserEvent u when oracle is not null => u with { Source = "oracle", Keys = oracle.Keys, Hinted = oracle.Hinted.Count > 0 ? oracle.Hinted : null, Verdict = oracle.Verdict },
                 UserEvent u when source is not null => u with { Source = source },
                 _ => e,
             };

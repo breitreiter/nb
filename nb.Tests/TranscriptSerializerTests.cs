@@ -187,82 +187,13 @@ public class TranscriptSerializerTests
     }
 
     [Fact]
-    public void OracleEvent_RoundTrips()
+    public void UserEvent_Source_RoundTrips_AndIsOmittedWhenAbsent()
     {
-        var ev = new OracleEvent { Sheet = "## deploy-target\nStaging only.\n" };
-        var line = TranscriptSerializer.SerializeEvent(ev);
-        Assert.Contains("\"type\":\"oracle\"", line);
+        Assert.DoesNotContain("source", TranscriptSerializer.SerializeEvent(new UserEvent { Text = "hi" }));
 
-        var back = Assert.IsType<OracleEvent>(TranscriptSerializer.Parse(line)[0]);
-        Assert.Equal("## deploy-target\nStaging only.\n", back.Sheet);
-    }
-
-    [Fact]
-    public void OracleVerdict_RoundTrips_OnTheUserTurnAndTheTrailer()
-    {
-        var user = TranscriptSerializer.SerializeEvent(new UserEvent { Turn = 2, Text = "Staging.", Source = "oracle", Keys = new[] { "deploy-target" }, Verdict = "deploy-target" });
-        Assert.Contains("\"verdict\":\"deploy-target\"", user);
-        Assert.Equal("deploy-target", Assert.IsType<UserEvent>(TranscriptSerializer.Parse(user)[0]).Verdict);
-
-        var result = TranscriptSerializer.SerializeEvent(new ResultEvent { ExitReason = "oracle_miss", OracleVerdict = "MISS" });
-        Assert.Contains("\"oracle_verdict\":\"MISS\"", result);
-        Assert.Equal("MISS", Assert.IsType<ResultEvent>(TranscriptSerializer.Parse(result)[0]).OracleVerdict);
-
-        // Absent when no oracle was consulted: the plain trailer is unchanged.
-        Assert.DoesNotContain("oracle_verdict", TranscriptSerializer.SerializeEvent(new ResultEvent { ExitReason = "ok" }));
-    }
-
-    [Fact]
-    public void OracleEvent_ProviderForm_RoundTrips()
-    {
-        var line = TranscriptSerializer.SerializeEvent(new OracleEvent { Provider = "Judge" });
-        Assert.DoesNotContain("\"sheet\"", line);
-
-        var back = Assert.IsType<OracleEvent>(TranscriptSerializer.Parse(line)[0]);
-        Assert.Equal("Judge", back.Provider);
-        Assert.Null(back.Sheet);
-    }
-
-    [Fact]
-    public void OracleEvent_WithNeitherSheetNorProvider_IsRefused()
-        => Assert.Throws<TranscriptFormatException>(() => TranscriptSerializer.Parse("{\"type\":\"oracle\"}"));
-
-    [Fact]
-    public void UserEvent_OracleEnrichment_RoundTrips_AndIsOmittedWhenAbsent()
-    {
-        var plain = TranscriptSerializer.SerializeEvent(new UserEvent { Text = "hi" });
-        Assert.DoesNotContain("source", plain);
-        Assert.DoesNotContain("keys", plain);
-
-        var line = TranscriptSerializer.SerializeEvent(new UserEvent { Text = "Staging.", Source = "oracle", Keys = new[] { "deploy-target" } });
-        Assert.Contains("\"source\":\"oracle\"", line);
-        Assert.Contains("\"keys\":[\"deploy-target\"]", line);
-
-        var back = Assert.IsType<UserEvent>(TranscriptSerializer.Parse(line)[0]);
-        Assert.Equal("oracle", back.Source);
-        Assert.Equal(new[] { "deploy-target" }, back.Keys);
-        Assert.Null(Assert.IsType<UserEvent>(TranscriptSerializer.Parse(plain)[0]).Keys);
-
-        // A reply in briefs: no keys given, the hinted ids beside them. Absent otherwise.
-        Assert.DoesNotContain("hinted", line);
-        var hint = TranscriptSerializer.SerializeEvent(new UserEvent { Text = "There's a rule.", Source = "oracle", Keys = Array.Empty<string>(), Hinted = new[] { "escalation" } });
-        Assert.Contains("\"source\":\"oracle\",\"hinted\":[\"escalation\"]", hint); // an empty keys list is not written
-        Assert.Equal(new[] { "escalation" }, Assert.IsType<UserEvent>(TranscriptSerializer.Parse(hint)[0]).Hinted);
-    }
-
-    [Fact]
-    public void ResultEvent_OracleTurns_RoundTrips_AndIsOmittedWhenZero()
-    {
-        Assert.DoesNotContain("oracle_turns", TranscriptSerializer.SerializeEvent(new ResultEvent()));
-        var line = TranscriptSerializer.SerializeEvent(new ResultEvent { OracleTurns = 2 });
-        Assert.Contains("\"oracle_turns\":2", line);
-        Assert.Equal(2, Assert.IsType<ResultEvent>(TranscriptSerializer.Parse(line)[0]).OracleTurns);
-    }
-
-    [Fact]
-    public void OracleEvent_WithoutSheet_Throws()
-    {
-        Assert.ThrowsAny<Exception>(() => TranscriptSerializer.Parse("{\"type\":\"oracle\"}"));
+        var line = TranscriptSerializer.SerializeEvent(new UserEvent { Text = "You appear to be stuck.", Source = "loop" });
+        Assert.Contains("\"source\":\"loop\"", line);
+        Assert.Equal("loop", Assert.IsType<UserEvent>(TranscriptSerializer.Parse(line)[0]).Source);
     }
 
     [Fact]
@@ -286,7 +217,6 @@ public class TranscriptSerializerTests
             },
             new LoopEvent { Enabled = true, Threshold = 4 },
             new BudgetEvent { Key = "tokens", Value = 50000 },
-            new OracleEvent { Sheet = "## k\nv\n" },
             new RunEvent { Prompt = "go" },
             new ResultEvent
             {

@@ -16,8 +16,8 @@ namespace nb;
 /// maintenance cost.
 ///
 /// Scoped to a <see cref="Providers.ProviderManager"/>, which is built once per run.
-/// Every client it hands out shares one accumulator, so a mid-program provider swap and
-/// the oracle's side call land in the same total without threading a parameter through
+/// Every client it hands out shares one accumulator, so a mid-program provider swap
+/// lands in the same total without threading a parameter through
 /// the evaluator. Adds are interlocked because a library host can drive several
 /// conversations through one runtime.
 /// </remarks>

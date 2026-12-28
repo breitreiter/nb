@@ -70,10 +70,7 @@ public static class AtifWriter
                     break;
                 case UserEvent:
                     var user = Add(entry, "user", Text(ev));
-                    var userExtra = new JsonObject();
-                    if (ev["source"] is { } source) userExtra["source"] = source.DeepClone();
-                    if (ev["keys"] is { } keys) userExtra["keys"] = keys.DeepClone();
-                    if (userExtra.Count > 0) user["extra"] = userExtra;
+                    if (ev["source"] is { } source) user["extra"] = new JsonObject { ["source"] = source.DeepClone() };
                     break;
                 case AssistantTextEvent:
                     var step = AgentStep(entry);

@@ -11,7 +11,7 @@ namespace nb.Acp;
 /// <summary>
 /// nb as an ACP agent (Agent Client Protocol v1, JSON-RPC 2.0, one message per line):
 /// <c>nb --acp &lt;program&gt;</c>. The program sets the session up (provider, model,
-/// approval, budgets, oracle, fabricated history) and holds no <c>run</c>; each
+/// approval, budgets, fabricated history) and holds no <c>run</c>; each
 /// <c>session/prompt</c> is one, and the journal streams to the client as
 /// <c>session/update</c>s while it happens (<c>plans/atif-and-acp.md</c> stage 5).
 ///
@@ -277,7 +277,7 @@ public sealed class AcpServer
     public static string? StopReason(string exitReason) => exitReason switch
     {
         ExitReasons.ProviderError or ExitReasons.RateLimited => null,
-        ExitReasons.MaxToolCalls or ExitReasons.ToolErrorLimit or ExitReasons.OracleBudget => "max_turn_requests",
+        ExitReasons.MaxToolCalls or ExitReasons.ToolErrorLimit => "max_turn_requests",
         ExitReasons.TokenBudget or ExitReasons.MaxOutput => "max_tokens",
         ExitReasons.Cancelled => "cancelled",
         _ => "end_turn",
@@ -303,8 +303,8 @@ public sealed class AcpServer
     {
         JsonObject? update = entry.Event switch
         {
-            // The client's own prompt is not echoed back; a user turn nb wrote (the oracle's
-            // answer, the loop or todo reminder) is news to it.
+            // The client's own prompt is not echoed back; a user turn nb wrote (the loop or
+            // todo reminder) is news to it.
             UserEvent { Source: not null } u => Chunk("user_message_chunk", Flatten(u)),
             AssistantTextEvent a => Chunk("agent_message_chunk", a.Text ?? ""),
             ThinkingEvent t => Chunk("agent_thought_chunk", t.Text),

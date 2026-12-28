@@ -9,6 +9,8 @@ severity: high
 cluster: oracle-resolver
 ---
 
+> Removed 2026-12-28 (branch ask-tool): nb no longer has an oracle; a simulated user is now an MCP tool the eval runner provides. Kept as history.
+
 # The oracle misses when the assistant proposes a value and waits for confirmation
 
 The oracle resolves an **open question** reliably and a **proposal awaiting

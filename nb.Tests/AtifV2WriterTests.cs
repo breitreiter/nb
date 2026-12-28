@@ -95,7 +95,7 @@ public class AtifV2WriterTests
         journal.Append(new ChatMessage(ChatRole.System, "be terse"));
         journal.Append(new ChatMessage(ChatRole.User, [new TextContent("look"), new DataContent(new byte[] { 1 }, "image/png")]));
         journal.Append(new ChatMessage(ChatRole.Assistant, "plan\n```json\n{\"a\":1}\n```"), round, thinking: "weigh it");
-        journal.Append(new ChatMessage(ChatRole.User, "prod"), oracle: new OracleAnswer(["env"], "env", []));
+        journal.Append(new ChatMessage(ChatRole.User, "you are looping"), source: "loop");
         journal.Append(new ChatMessage(ChatRole.Assistant, "nb's own note"));
 
         var trailer = TranscriptMapper.ResultTrailer(journal.Events, exitReason: ExitReasons.ProviderError, nbVersion: "1.2.3+abc", model: "m");
@@ -112,8 +112,7 @@ public class AtifV2WriterTests
         Assert.Equal((0.25, "estimated"), (steps[2].Metrics!.CostUsd, steps[2].Metrics!.CostSource));
         Assert.True((bool)steps[2].Metrics!.Extensions![Ns]!["estimated"]!);
         Assert.Equal("other-model", steps[2].Model!.Name);   // not the agent's, so said on the step
-        Assert.Equal("oracle", (string)steps[3].Extensions![Ns]!["source"]!);
-        Assert.Equal(["env"], steps[3].Extensions![Ns]!["keys"]!.AsArray().Select(k => (string)k!));
+        Assert.Equal("loop", (string)steps[3].Extensions![Ns]!["source"]!);
 
         // A message nb wrote, not a model: no model call, so nothing to measure.
         Assert.Null(steps[4].Metrics);
@@ -124,7 +123,7 @@ public class AtifV2WriterTests
 
     // Directives configure a run and are never journaled; the trailer goes under nb's namespace.
     private static readonly HashSet<string> NotJournaled =
-        ["run", "provider", "model", "harness", "mcp", "tools", "approval", "loop", "budget", "oracle", "result"];
+        ["run", "provider", "model", "harness", "mcp", "tools", "approval", "loop", "budget", "result"];
 
     [Fact]
     public void EveryConversationEventType_HasAnAtifMapping()
