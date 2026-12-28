@@ -1,3 +1,4 @@
+using nb.Utilities;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -66,6 +67,8 @@ internal sealed class NbRuntime : IDisposable
 
     public static async Task<NbRuntime> BuildAsync(IConfiguration config, NbOptions options)
     {
+        var console = Chrome.For(options.DiagnosticsWriter);
+
         ShellEnvironment shell;
         try { shell = ShellEnvironment.Detect(); }
         catch (InvalidOperationException ex) { throw new NbStartupException(ex.Message); }
@@ -114,20 +117,20 @@ internal sealed class NbRuntime : IDisposable
 
         var trust = options.Trust || string.Equals(config["Trust"], "true", StringComparison.OrdinalIgnoreCase);
 
-        var providers = new ProviderManager(options.ProvidersDirectory ?? config["ProvidersPath"]);
+        var providers = new ProviderManager(options.ProvidersDirectory ?? config["ProvidersPath"], console);
         var providerName = config["ActiveProvider"] ?? string.Empty;
         var client = providers.TryCreateChatClient(config);
         if (client == null)
             throw new NbStartupException($"Failed to initialize chat client for provider '{providerName}'. Check the configuration.");
 
-        var mcp = new McpManager();
+        var mcp = new McpManager(console);
         // An explicit --mcp manifest that can't be read is a startup failure, not an
         // empty tool surface: the run was asked to be hermetic against that file.
         try { mcp.LoadConfig(options.McpManifestPath); }
         catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException)
         { throw new NbStartupException(ex.Message); }
 
-        var fakeTools = new FakeToolManager();
+        var fakeTools = new FakeToolManager(console);
         await fakeTools.LoadFakeToolsAsync();
 
         var approval = BuildApprovalPolicy(config, options, trust, mcp);
@@ -150,14 +153,14 @@ internal sealed class NbRuntime : IDisposable
         long? wallBudgetMs = options.WallClockBudgetMs ?? (long.TryParse(config["WallClockBudgetMs"], out var wb) ? wb : null);
         if (wallBudgetMs is <= 0) wallBudgetMs = null;
 
-        var harness = new NbHarness(bash, readFile, writeFile, editFile, findFiles, grep, listDir, fetchUrl, searchWeb, applyPatch, applyPatchStyle);
+        var harness = new NbHarness(bash, readFile, writeFile, editFile, findFiles, grep, listDir, fetchUrl, searchWeb, applyPatch, applyPatchStyle, console);
 
         var conversation = new ConversationManager(
             client, mcp, fakeTools, harness,
             approval, providerName, options.Verbose, trust, maxToolCalls, maxContextTokens, compactionThreshold,
             temperature, presencePenalty,
             doomLoopThreshold: doomThreshold, doomLoopEnabled: doomEnabled, tokenBudget: tokenBudget,
-            wallClockBudgetMs: wallBudgetMs, maxOutputTokens: maxOutputTokens);
+            wallClockBudgetMs: wallBudgetMs, maxOutputTokens: maxOutputTokens, console: console);
 
         // Prices live on the entry, so the lookup is by entry label and resolved lazily:
         // a mid-program provider switch then charges at the new entry's price without the

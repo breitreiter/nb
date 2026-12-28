@@ -359,11 +359,8 @@ catch (TranscriptFormatException e) { /* the program you built is malformed */ }
   This keeps `budget tokens` enforceable behind a usage-blind endpoint, at roughly ±30%
   accuracy. Check `Usage.Estimated` before treating counts as billing data. A provider
   that reports the parts but no total gets `Total` derived; that stays unflagged.
-- **Chrome suppression is global for the call.** `RunAsync` redirects the engine's
-  `AnsiConsole` to `DiagnosticsWriter` (or discards it) for the duration and
-  restores it after — so it isn't safe to run many `Nb.RunAsync` calls truly
-  concurrently in one process today (they'd race on that global). Sequential calls
-  are fine.
+- **Each run writes chrome to its own `DiagnosticsWriter`** (null discards it). Runs may
+  overlap in one process, and a writer can be disposed once its run or session has ended.
 - **Bash quoting.** The unsandboxed bash tool escapes `$` and backticks, so command
   substitution / `$VAR` expansion don't run there; a bwrap sandbox
   (`ApprovalEvent{Key="sandbox",Value="bwrap"}`, Linux) passes the command raw.

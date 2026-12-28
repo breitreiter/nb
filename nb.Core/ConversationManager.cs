@@ -117,6 +117,8 @@ public class ConversationManager
         "find_files", "grep", "list_dir", "apply_patch", "fetch_url", "search_web", "todo",
     };
 
+    private readonly IAnsiConsole _console;
+
     public ConversationManager(
         IChatClient client,
         McpManager mcpManager,
@@ -135,8 +137,10 @@ public class ConversationManager
         bool doomLoopEnabled = true,
         long? tokenBudget = null,
         long? wallClockBudgetMs = null,
-        int maxOutputTokens = ProviderConfigResolver.DefaultMaxOutputTokens)
+        int maxOutputTokens = ProviderConfigResolver.DefaultMaxOutputTokens,
+        IAnsiConsole? console = null)
     {
+        _console = console ?? Chrome.For(null);
         _client = client;
         _mcpManager = mcpManager;
         _fakeToolManager = fakeToolManager;
@@ -187,7 +191,7 @@ public class ConversationManager
         if (maxOutputTokens is { } cap) _maxOutputTokens = cap;
         _temperature = temperature;
         _presencePenalty = presencePenalty;
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreSuccess}]✓ Switched to provider: {providerName}[/]");
+        _console.MarkupLine($"[{UIColors.SpectreSuccess}]✓ Switched to provider: {providerName}[/]");
     }
 
     public string GetCurrentProvider() => _currentProviderName;
@@ -384,7 +388,7 @@ public class ConversationManager
             }
             var note = $"Stopped: the wall-clock budget ({_wallBudgetMs} ms) was reached.";
             Append(new AIChatMessage(ChatRole.Assistant, note));
-            RenderMarkdown(note);
+            _console.WriteLine(note);
             LastOutcome = Transcript.ExitReasons.TimeBudget;
         }
     }
@@ -444,7 +448,7 @@ public class ConversationManager
             // Microsoft.Extensions.AI handles token limits cleanly without experimental methods
 
             var response = await _client.GetResponseAsync(_conversationHistory, requestOptions, cancellationToken);
-            RenderMarkdown(response.Text);
+            if (response.Text.Length > 0) _console.WriteLine(response.Text);
 
             // Accumulate token usage across every model round-trip (the tool loop
             // recurses through SendMessageInternalAsync) and across every run.
@@ -487,7 +491,7 @@ public class ConversationManager
                     var counted = _usageEstimated ? "estimated tokens used" : "tokens used";
                     var budgetMessage = $"Stopped: the token budget ({budget}) was reached ({_sessionTotalTokens} {counted}).";
                     Append(new AIChatMessage(ChatRole.Assistant, budgetMessage));
-                    RenderMarkdown(budgetMessage);
+                    _console.WriteLine(budgetMessage);
                     return Transcript.ExitReasons.TokenBudget;
                 }
 
@@ -496,7 +500,7 @@ public class ConversationManager
                 {
                     var limitMessage = "I've reached the maximum number of tool calls for this message. Let me provide a response with the information I have.";
                     Append(new AIChatMessage(ChatRole.Assistant, limitMessage));
-                    RenderMarkdown(limitMessage);
+                    _console.WriteLine(limitMessage);
                     return Transcript.ExitReasons.MaxToolCalls;
                 }
 
@@ -530,7 +534,7 @@ public class ConversationManager
                             {
                                 var errorMsg = $"Error: Tool '{wireCall.Name}' not found";
                                 allToolResults.Add(ToolOutcome.Fail(wireCall.CallId, errorMsg));
-                                AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]{errorMsg}[/]");
+                                _console.MarkupLine($"[{UIColors.SpectreError}]{errorMsg}[/]");
                                 continue;
                             }
 
@@ -551,7 +555,7 @@ public class ConversationManager
                                         }
                                     }
 
-                                    AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]• calling {wireCall.Name}[/]");
+                                    _console.MarkupLine($"[{UIColors.SpectreMuted}]• calling {wireCall.Name}[/]");
                                     try
                                     {
                                         var result = await resourceTool.InvokeAsync(arguments, cancellationToken).AsTask().WaitAsync(McpToolTimeout, cancellationToken);
@@ -563,14 +567,14 @@ public class ConversationManager
                                     {
                                         var errorMsg = $"Error: Tool '{wireCall.Name}' timed out after {McpToolTimeout.TotalSeconds}s";
                                         allToolResults.Add(ToolOutcome.Fail(wireCall.CallId, errorMsg));
-                                        AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]{errorMsg}[/]");
+                                        _console.MarkupLine($"[{UIColors.SpectreError}]{errorMsg}[/]");
                                     }
                                 }
                                 else
                                 {
                                     var errorMsg = $"Error: Tool '{wireCall.Name}' not found";
                                     allToolResults.Add(ToolOutcome.Fail(wireCall.CallId, errorMsg));
-                                    AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]{errorMsg}[/]");
+                                    _console.MarkupLine($"[{UIColors.SpectreError}]{errorMsg}[/]");
                                 }
                             }
                             // Native tools belong to the harness, which knows them by the
@@ -595,11 +599,11 @@ public class ConversationManager
 
                                 var expandedResponse = _fakeToolManager.ExpandMacros(fakeTool.Response, displayArgs);
 
-                                AnsiConsole.MarkupLine($"[{UIColors.SpectreFakeTool}]🎭 Fake tool invoked: {wireCall.Name}[/]");
+                                _console.MarkupLine($"[{UIColors.SpectreFakeTool}]🎭 Fake tool invoked: {wireCall.Name}[/]");
                                 if (!_verbose)
                                 {
-                                    AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]   Parameters: {Markup.Escape(argumentsJson)}[/]");
-                                    AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]   → {Markup.Escape(expandedResponse)}[/]");
+                                    _console.MarkupLine($"[{UIColors.SpectreMuted}]   Parameters: {Markup.Escape(argumentsJson)}[/]");
+                                    _console.MarkupLine($"[{UIColors.SpectreMuted}]   → {Markup.Escape(expandedResponse)}[/]");
                                 }
 
                                 allToolResults.Add(ToolOutcome.Ok(wireCall.CallId, expandedResponse));
@@ -636,7 +640,7 @@ public class ConversationManager
                                         }
                                     }
 
-                                    AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]• calling {wireCall.Name}[/]");
+                                    _console.MarkupLine($"[{UIColors.SpectreMuted}]• calling {wireCall.Name}[/]");
                                     try
                                     {
                                         var result = await mcpTool.InvokeAsync(arguments, cancellationToken).AsTask().WaitAsync(McpToolTimeout, cancellationToken);
@@ -648,14 +652,14 @@ public class ConversationManager
                                     {
                                         var errorMsg = $"Error: Tool '{wireCall.Name}' timed out after {McpToolTimeout.TotalSeconds}s";
                                         allToolResults.Add(ToolOutcome.Fail(wireCall.CallId, errorMsg));
-                                        AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]{errorMsg}[/]");
+                                        _console.MarkupLine($"[{UIColors.SpectreError}]{errorMsg}[/]");
                                     }
                                 }
                                 else
                                 {
                                     var errorMsg = $"Error: Tool '{wireCall.Name}' not found";
                                     allToolResults.Add(ToolOutcome.Fail(wireCall.CallId, errorMsg));
-                                    AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]{errorMsg}[/]");
+                                    _console.MarkupLine($"[{UIColors.SpectreError}]{errorMsg}[/]");
                                 }
                             }
 
@@ -672,7 +676,7 @@ public class ConversationManager
                             // the canonical translation may not have happened yet.
                             var errorMsg = $"Error: {ex.Message}";
                             allToolResults.Add(ToolOutcome.Fail(wireCall.CallId, errorMsg));
-                            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Tool error ({Markup.Escape(wireCall.Name)}): {Markup.Escape(ex.Message)}[/]");
+                            _console.MarkupLine($"[{UIColors.SpectreError}]Tool error ({Markup.Escape(wireCall.Name)}): {Markup.Escape(ex.Message)}[/]");
                             _harness.LogToolCall(wireCall.Name, wireCall.Arguments, errorMsg);
                         }
                     }
@@ -727,7 +731,7 @@ public class ConversationManager
                         ? $"Tool '{offendingTool}' was denied {_errorTracker.Limit} times in a row and nothing in this run will authorize it. Aborting this turn. Grant it with an `approval` directive, or proceed without it."
                         : $"Tool '{offendingTool}' failed {_errorTracker.Limit} times in a row. Aborting this turn to prevent a runaway loop. Review the errors above and try a different approach, or end the turn stating plainly what is blocked.";
                     Append(new AIChatMessage(ChatRole.Assistant, abortMsg));
-                    AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]⛔ {Markup.Escape(abortMsg)}[/]");
+                    _console.MarkupLine($"[{UIColors.SpectreError}]⛔ {Markup.Escape(abortMsg)}[/]");
                     return deniedOut
                         ? Transcript.ExitReasons.ApprovalDenied
                         : Transcript.ExitReasons.ToolErrorLimit;
@@ -741,7 +745,7 @@ public class ConversationManager
                     // Tagged so a consumer counting nudges needn't regex the prose.
                     // bugs/Feature_Injected_Reminders_Carry_A_Source_Tag.md
                     Append(new AIChatMessage(ChatRole.User, reminder), source: "loop");
-                    AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]⚠ Loop detected ({reps} reps); reminding model[/]");
+                    _console.MarkupLine($"[{UIColors.SpectreWarning}]⚠ Loop detected ({reps} reps); reminding model[/]");
                     _doomLoopDetector.Reset();
                     nextInjectedReminder = "loop";
                 }
@@ -763,7 +767,7 @@ public class ConversationManager
                 // that spent the cap thinking, none) to whoever answers next.
                 if (response.FinishReason == ChatFinishReason.Length)
                 {
-                    AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]⚠ The reply reached the output cap ({_maxOutputTokens} tokens) and was cut off. A provider entry raises it with MaxOutputTokens.[/]");
+                    _console.MarkupLine($"[{UIColors.SpectreWarning}]⚠ The reply reached the output cap ({_maxOutputTokens} tokens) and was cut off. A provider entry raises it with MaxOutputTokens.[/]");
                     return Transcript.ExitReasons.MaxOutput;
                 }
 
@@ -784,7 +788,7 @@ public class ConversationManager
                         // "todo" singular on the wire, matching the tool name and `tools -todo`.
                         Append(new AIChatMessage(ChatRole.User, reminder), source: "todo");
                         _lastRemindedTodos = currentSet;
-                        AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]⚠ Pending todos; reminding model[/]");
+                        _console.MarkupLine($"[{UIColors.SpectreWarning}]⚠ Pending todos; reminding model[/]");
                         return await SendMessageInternalAsync("todos", cancellationToken);
                     }
                 }
@@ -811,12 +815,12 @@ public class ConversationManager
                 // moment a human needs it.
                 // bugs/Rate_Limit_Exhaustion_Hides_Its_Own_Cause.md
                 var detail = string.IsNullOrWhiteSpace(classified) ? ex.Message : classified!;
-                AnsiConsole.MarkupLine(
+                _console.MarkupLine(
                     $"[{UIColors.SpectreError}]Rate limited; retries exhausted: {Markup.Escape(detail)}[/]");
                 return Transcript.ExitReasons.RateLimited;
             }
 
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Error: {Markup.Escape(ex.Message)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]Error: {Markup.Escape(ex.Message)}[/]");
             return Transcript.ExitReasons.ProviderError;
         }
     }
@@ -826,9 +830,6 @@ public class ConversationManager
     // The result a tool call gets when the run stops under it (a cancel or the wall-clock
     // budget). No model reads it: the run ends before another round.
     private const string StoppedBeforeToolFinished = "Error: the run stopped before this tool finished.";
-
-    private static void RenderMarkdown(string markdown) =>
-        MarkdownRenderer.Render(markdown);
 
     /// <summary>
     /// Move image parts off the tool-role message and onto a user message that follows it.
@@ -939,7 +940,7 @@ public class ConversationManager
     {
         if (_usageEstimated) return;
         _usageEstimated = true;
-        AnsiConsole.MarkupLine(
+        _console.MarkupLine(
             $"[{UIColors.SpectreWarning}]warning: the provider reported no token usage; counts are estimated from message size " +
             "and any token budget is enforced against the estimate[/]");
     }
@@ -1090,7 +1091,7 @@ public class ConversationManager
             int halfZone = zoneLength / 2;
             _conversationHistory.RemoveRange(headEnd, halfZone);
             int afterTokens = EstimateTokenCount();
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]Trimmed conversation history ({beforeTokens:N0} → {afterTokens:N0} est. tokens)[/]");
+            _console.MarkupLine($"[{UIColors.SpectreWarning}]Trimmed conversation history ({beforeTokens:N0} → {afterTokens:N0} est. tokens)[/]");
             return;
         }
 
@@ -1099,7 +1100,7 @@ public class ConversationManager
         _conversationHistory.Insert(headEnd, new AIChatMessage(ChatRole.Assistant, $"[Conversation summary]\n{summary}"));
 
         int afterTokensFinal = EstimateTokenCount();
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]Compacted conversation ({beforeTokens:N0} → {afterTokensFinal:N0} est. tokens)[/]");
+        _console.MarkupLine($"[{UIColors.SpectreMuted}]Compacted conversation ({beforeTokens:N0} → {afterTokensFinal:N0} est. tokens)[/]");
     }
 
 }

@@ -10,8 +10,9 @@ using nb.Utilities;
 
 namespace nb.MCP;
 
-public class FakeToolManager
+public class FakeToolManager(IAnsiConsole? console = null)
 {
+    private readonly IAnsiConsole _console = console ?? Chrome.For(null);
     private static readonly Regex MacroRegex = new(@"\{\{\$(\w+(?:\.\w+)*)(?:\(([^)]*)\))?\}\}", RegexOptions.Compiled);
 
     private readonly List<FakeTool> _fakeTools = new();
@@ -51,7 +52,7 @@ public class FakeToolManager
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]Warning: Failed to load fake tools: {Markup.Escape(ex.Message)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreWarning}]Warning: Failed to load fake tools: {Markup.Escape(ex.Message)}[/]");
             return new FakeToolLoadResult { Success = false, ToolsLoaded = 0, ToolsOverridden = 0 };
         }
     }

@@ -22,8 +22,11 @@ public class ProviderManager
     // providers/ — so the directory is injectable (from NbOptions/config) and only
     // defaults to the executable-relative path for the CLI. See
     // plans/composable-cli-reorientation.md (Phase 6b).
-    public ProviderManager(string? providersDirectory = null)
+    private readonly IAnsiConsole _console;
+
+    public ProviderManager(string? providersDirectory = null, IAnsiConsole? console = null)
     {
+        _console = console ?? Chrome.For(null);
         _providersDirectory = providersDirectory ?? Path.Combine(AppContext.BaseDirectory, "providers");
         LoadExternalProviders();
     }
@@ -74,7 +77,7 @@ public class ProviderManager
                 {
                     // Surface the failure (to the facade's redirected sink) so a host can
                     // see why a provider it expected isn't available — was silent before.
-                    AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]provider load skipped: {Markup.Escape(Path.GetFileName(dllFile))} — {Markup.Escape(ex.Message)}[/]");
+                    _console.MarkupLine($"[{UIColors.SpectreMuted}]provider load skipped: {Markup.Escape(Path.GetFileName(dllFile))} — {Markup.Escape(ex.Message)}[/]");
                 }
             }
         }
@@ -87,8 +90,8 @@ public class ProviderManager
 
         if (string.IsNullOrEmpty(activeProviderName))
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]No active provider specified in configuration (ActiveProvider)[/]");
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]Configured entries: {FormatList(entries.Select(e => e.Label))}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]No active provider specified in configuration (ActiveProvider)[/]");
+            _console.MarkupLine($"[{UIColors.SpectreMuted}]Configured entries: {FormatList(entries.Select(e => e.Label))}[/]");
             return null;
         }
 
@@ -100,8 +103,8 @@ public class ProviderManager
 
         if (entry == null)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]No configuration found for provider '{activeProviderName}' in ChatProviders array[/]");
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]Configured entries: {FormatList(entries.Select(e => e.Label))}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]No configuration found for provider '{activeProviderName}' in ChatProviders array[/]");
+            _console.MarkupLine($"[{UIColors.SpectreMuted}]Configured entries: {FormatList(entries.Select(e => e.Label))}[/]");
             return null;
         }
 
@@ -115,15 +118,15 @@ public class ProviderManager
             // "the DLL didn't load" and sends you inspecting providers/ for a while.
             if (entry.IsAliased)
             {
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Entry '{entry.Label}' names provider implementation '{entry.Implementation}' (via \"{ProviderEntries.ImplementationKey}\"), which is not loaded[/]");
+                _console.MarkupLine($"[{UIColors.SpectreError}]Entry '{entry.Label}' names provider implementation '{entry.Implementation}' (via \"{ProviderEntries.ImplementationKey}\"), which is not loaded[/]");
             }
             else
             {
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Entry '{entry.Label}' names no known provider implementation[/]");
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]Add a \"{ProviderEntries.ImplementationKey}\" field naming one, or rename the entry to match.[/]");
+                _console.MarkupLine($"[{UIColors.SpectreError}]Entry '{entry.Label}' names no known provider implementation[/]");
+                _console.MarkupLine($"[{UIColors.SpectreMuted}]Add a \"{ProviderEntries.ImplementationKey}\" field naming one, or rename the entry to match.[/]");
             }
 
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]Loaded implementations: {FormatList(_providers.Select(p => p.Name))}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreMuted}]Loaded implementations: {FormatList(_providers.Select(p => p.Name))}[/]");
             return null;
         }
 
@@ -133,10 +136,10 @@ public class ProviderManager
                 .Where(key => string.IsNullOrEmpty(providerConfig[key]))
                 .ToArray();
 
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Entry '{entry.Label}' is missing configuration required by '{provider.Name}':[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]Entry '{entry.Label}' is missing configuration required by '{provider.Name}':[/]");
             foreach (var key in missingKeys)
             {
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]  - {key}[/]");
+                _console.MarkupLine($"[{UIColors.SpectreMuted}]  - {key}[/]");
             }
             return null;
         }
@@ -145,11 +148,11 @@ public class ProviderManager
         {
             // Every caller reaches a client through here (facade, CLI, mid-run
             // provider swaps), so this is the one place retry has to be applied.
-            return RetryingChatClient.Wrap(provider.CreateClient(providerConfig), config, providerConfig, ProviderTime);
+            return RetryingChatClient.Wrap(provider.CreateClient(providerConfig), config, providerConfig, ProviderTime, _console);
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Failed to create client for '{entry.Label}': {Markup.Escape(ex.Message)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]Failed to create client for '{entry.Label}': {Markup.Escape(ex.Message)}[/]");
             return null;
         }
     }
@@ -168,11 +171,11 @@ public class ProviderManager
         _providers.FirstOrDefault(p =>
             string.Equals(p.Name, entry.Implementation, StringComparison.OrdinalIgnoreCase));
 
-    private static void WarnOnDuplicateLabels(List<ProviderEntry> entries)
+    private void WarnOnDuplicateLabels(List<ProviderEntry> entries)
     {
         foreach (var label in ProviderEntries.DuplicateLabels(entries))
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]Warning: more than one ChatProviders entry is named '{label}'; only the first is used[/]");
+            _console.MarkupLine($"[{UIColors.SpectreWarning}]Warning: more than one ChatProviders entry is named '{label}'; only the first is used[/]");
         }
     }
 

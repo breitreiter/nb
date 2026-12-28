@@ -159,7 +159,7 @@ CLI Exe (repo root):
 - `Acp/` - `AcpServer`: `nb --acp <program>`, nb as an ACP v1 agent on stdio for Harbor's bridge (`plans/atif-and-acp.md` stage 5). Hand-rolled JSON-RPC; one session per process; the journal's `Written` event streams as `session/update`
 - `MCP/` - `McpManager` (client lifecycle, layered mcp.json), `FakeToolManager`
 - `Shell/` - Native tool implementations (bash, file I/O, find_files, grep, trust path-scoping, bwrap)
-- `Utilities/` - `ConfigurationService` (layered config), `UIColors`, markdown rendering
+- `Utilities/` - `ConfigurationService` (layered config), `UIColors`, `Chrome` (each session's own console; nothing in nb.Core writes to the global `AnsiConsole`)
 
 Other:
 - `Providers/` - External AI provider plugin projects (Anthropic, AzureOpenAI, …) + `nb.Providers.Abstractions` (the `IChatClientProvider` interface)

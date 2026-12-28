@@ -77,6 +77,28 @@ public class ConcurrentRunTests
         Assert.Same(original, AnsiConsole.Console);
     }
 
+    // Issue #5. Chrome used to go through one process-global console holding the first
+    // session's writer, so a host that closed that writer with its session crashed the
+    // next line another session wrote.
+    [Fact]
+    public async Task OverlappingSessions_EachWriteToTheirOwnDiagnosticsWriter()
+    {
+        var firstWriter = new StringWriter();
+        var secondWriter = new StringWriter();
+        var first = await NbSession.StartAsync(FacadeConfig(), FacadeOptions(firstWriter));
+        using var second = await NbSession.StartAsync(FacadeConfig(), FacadeOptions(secondWriter));
+
+        await first.PromptAsync(new ChatMessage(ChatRole.User, "MOCK:response=from the first"));
+        first.Dispose();
+        firstWriter.Dispose();
+        await second.PromptAsync(new ChatMessage(ChatRole.User, "MOCK:response=from the second"));
+
+        Assert.Equal("ok", second.Result().ExitReason);
+        Assert.Contains("from the first", firstWriter.ToString());
+        Assert.DoesNotContain("from the second", firstWriter.ToString());
+        Assert.Contains("from the second", secondWriter.ToString());
+    }
+
     private static IConfiguration FacadeConfig() =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -87,13 +109,13 @@ public class ConcurrentRunTests
         }).Build();
 
     // nb's providers live next to nb's Exe, not next to the test assembly.
-    private static NbOptions FacadeOptions()
+    private static NbOptions FacadeOptions(TextWriter? diagnostics = null)
     {
         var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var tfm = Path.GetFileName(baseDir);
         var config = Path.GetFileName(Path.GetDirectoryName(baseDir)!);
         var repo = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", ".."));
-        return new NbOptions { ProvidersDirectory = Path.Combine(repo, "bin", config, tfm, "providers") };
+        return new NbOptions { ProvidersDirectory = Path.Combine(repo, "bin", config, tfm, "providers"), DiagnosticsWriter = diagnostics };
     }
 
     private static ConversationManager Manager(IChatClient client) =>

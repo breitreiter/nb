@@ -31,6 +31,7 @@ public sealed class NbHarness
 {
     private readonly TodoManager _todos = new();
     private readonly TodoTool _todoTool;
+    private readonly IAnsiConsole _console;
 
     public NbHarness(
         BashTool? bash = null,
@@ -43,8 +44,10 @@ public sealed class NbHarness
         FetchUrlTool? fetchUrl = null,
         SearchWebTool? searchWeb = null,
         ApplyPatchTool? applyPatch = null,
-        bool applyPatchStyle = false)
+        bool applyPatchStyle = false,
+        IAnsiConsole? console = null)
     {
+        _console = console ?? Chrome.For(null);
         ApplyPatchStyle = applyPatchStyle;
         Bash = bash;
         ReadFile = readFile;
@@ -293,19 +296,19 @@ public sealed class NbHarness
         if (!ApproveReadPath("Read", fullReadPath, ReadFile.GetCwd()))
             return Deny(callId, $"read_file → {path}", DenyRung, OutsideCwdRemedy);
 
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]• reading {Markup.Escape(path)}[/]");
+        _console.MarkupLine($"[{UIColors.SpectreMuted}]• reading {Markup.Escape(path)}[/]");
 
         var readResult = ReadFile.ReadFile(path, offset, limit);
         if (!readResult.Success)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]  → {Markup.Escape(readResult.Error ?? "Unknown error")}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]  → {Markup.Escape(readResult.Error ?? "Unknown error")}[/]");
             return ToolOutcome.Fail(callId, $"Error: {readResult.Error}");
         }
 
         if (readResult.FileType == "image")
         {
             Files.RecordRead(readResult.Path);
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]  → image ({readResult.ImageSizeBytes:N0} bytes)[/]");
+            _console.MarkupLine($"[{UIColors.SpectreMuted}]  → image ({readResult.ImageSizeBytes:N0} bytes)[/]");
             var imageBytes = Convert.FromBase64String(readResult.ImageBase64!);
             var imageContent = new DataContent(imageBytes, readResult.MimeType!);
             var textNote = new TextContent($"[Image loaded: {Path.GetFileName(path)} ({readResult.ImageSizeBytes:N0} bytes)]");
@@ -316,7 +319,7 @@ public sealed class NbHarness
         var label = readResult.FileType == "pdf"
             ? $"{readResult.TotalLines} pages"
             : $"{readResult.LinesReturned} lines ({readResult.TotalLines} total)";
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]  → {label}[/]");
+        _console.MarkupLine($"[{UIColors.SpectreMuted}]  → {label}[/]");
         return ToolOutcome.Ok(callId, readResult.Content ?? "");
     }
 
@@ -327,7 +330,7 @@ public sealed class NbHarness
         if (!ApproveReadPath("Find", fullFindPath, FindFiles.GetCwd()))
             return Deny(callId, $"find_files → {path ?? "."}", DenyRung, OutsideCwdRemedy);
 
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]• find_files: {Markup.Escape(pattern)}[/]");
+        _console.MarkupLine($"[{UIColors.SpectreMuted}]• find_files: {Markup.Escape(pattern)}[/]");
 
         var findResult = FindFiles.FindFiles(pattern, path, maxResults);
         return ReportReadResult(callId, findResult.Success, findResult.Output, findResult.Error,
@@ -342,7 +345,7 @@ public sealed class NbHarness
         if (!ApproveReadPath("Grep", fullGrepPath, Grep.GetCwd()))
             return Deny(callId, $"grep → {path ?? "."}", DenyRung, OutsideCwdRemedy);
 
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]• grep: {Markup.Escape(pattern)}{(filePattern != null ? $" ({Markup.Escape(filePattern)})" : "")}[/]");
+        _console.MarkupLine($"[{UIColors.SpectreMuted}]• grep: {Markup.Escape(pattern)}{(filePattern != null ? $" ({Markup.Escape(filePattern)})" : "")}[/]");
 
         var grepResult = Grep.Grep(pattern, path, filePattern, caseInsensitive, maxResults, outputMode);
         return ReportReadResult(callId, grepResult.Success, grepResult.Output, grepResult.Error,
@@ -356,7 +359,7 @@ public sealed class NbHarness
         if (!ApproveReadPath("List", fullListPath, ListDir.GetCwd()))
             return Deny(callId, $"list_dir → {path ?? "."}", DenyRung, OutsideCwdRemedy);
 
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]• list_dir: {Markup.Escape(path ?? ".")}[/]");
+        _console.MarkupLine($"[{UIColors.SpectreMuted}]• list_dir: {Markup.Escape(path ?? ".")}[/]");
 
         var listResult = ListDir.ListDir(path);
         return ReportReadResult(callId, listResult.Success, listResult.Output, listResult.Error,
@@ -372,16 +375,16 @@ public sealed class NbHarness
     /// carry meaning on success — evaluating it eagerly would run them on the error path
     /// too, for a string that is then thrown away.
     /// </summary>
-    private static ToolOutcome ReportReadResult(
+    private ToolOutcome ReportReadResult(
         string callId, bool success, string? output, string? error, Func<string> summary)
     {
         if (success)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]  → {summary()}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreMuted}]  → {summary()}[/]");
             return ToolOutcome.Ok(callId, output ?? "");
         }
 
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]  → {Markup.Escape(error ?? "Unknown error")}[/]");
+        _console.MarkupLine($"[{UIColors.SpectreError}]  → {Markup.Escape(error ?? "Unknown error")}[/]");
         return ToolOutcome.Fail(callId, $"Error: {error}");
     }
 
@@ -390,7 +393,7 @@ public sealed class NbHarness
     {
         var changes = ParseTodoChanges(arguments);
         var resultString = Todo.Write(changes);
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]• todo_write ({changes.Count} change(s))[/]");
+        _console.MarkupLine($"[{UIColors.SpectreMuted}]• todo_write ({changes.Count} change(s))[/]");
         return ToolOutcome.Ok(callId, resultString);
     }
 
@@ -398,7 +401,7 @@ public sealed class NbHarness
     private ToolOutcome HandleTodoReadToolCall(string callId)
     {
         var resultString = Todo.Read();
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]• todo_read[/]");
+        _console.MarkupLine($"[{UIColors.SpectreMuted}]• todo_read[/]");
         return ToolOutcome.Ok(callId, resultString);
     }
 
@@ -442,10 +445,12 @@ public sealed class NbHarness
         _approvals?.RecordDeny(callId, miss is null ? rung : $"{rung} ({miss})");
 
         var pasteable = IsDirective(remedy);
-        Console.Error.WriteLine($"[nb] denied: {tool} — {Because(rung)}.");
+        // Straight to the writer: Spectre would wrap a directive someone means to paste.
+        var chrome = _console.Profile.Out.Writer;
+        chrome.WriteLine($"[nb] denied: {tool} — {Because(rung)}.");
         if (miss is not null)
-            Console.Error.WriteLine($"       near miss: {miss}");
-        Console.Error.WriteLine(pasteable ? $"       authorize with: {remedy}" : $"       {remedy}");
+            chrome.WriteLine($"       near miss: {miss}");
+        chrome.WriteLine(pasteable ? $"       authorize with: {remedy}" : $"       {remedy}");
 
         return ToolOutcome.Fail(callId, RefusalText(tool, rung, remedy, miss, allowed));
     }
@@ -533,7 +538,7 @@ public sealed class NbHarness
                     "trust" => $"• auto: bash {display}",
                     _ => $"• bash: {display}",
                 };
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]{line}[/]");
+                _console.MarkupLine($"[{UIColors.SpectreMuted}]{line}[/]");
                 return await ExecuteBashCommand(callId, command, timeoutSeconds, cancellationToken);
             }
 
@@ -542,21 +547,21 @@ public sealed class NbHarness
             // reading the run what was attempted, and they are more useful on a denial than
             // on an approval.
             if (!string.IsNullOrWhiteSpace(description))
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreInfo}]{Markup.Escape(description)}[/]");
+                _console.MarkupLine($"[{UIColors.SpectreInfo}]{Markup.Escape(description)}[/]");
 
             // A dangerous command shows in full — the summary would hide what was refused.
             var displayCommand = classified.IsDangerous ? command : classified.DisplayText;
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]{classified.Category}:[/] {Markup.Escape(displayCommand)}");
+            _console.MarkupLine($"[{UIColors.SpectreMuted}]{classified.Category}:[/] {Markup.Escape(displayCommand)}");
 
             if (classified.IsDangerous && classified.DangerReason != null)
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]  Warning: {classified.DangerReason}[/]");
+                _console.MarkupLine($"[{UIColors.SpectreWarning}]  Warning: {classified.DangerReason}[/]");
 
             return Deny(callId, $"bash ({classified.Category}): {classified.DisplayText}",
                 DenyRung, BashRemedy(command), miss, AllowedBash(_approvalPolicy.BashPatterns));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Approval error: {Markup.Escape(ex.Message)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]Approval error: {Markup.Escape(ex.Message)}[/]");
             return ToolOutcome.Fail(callId, $"Error during command approval: {ex.Message}");
         }
     }
@@ -577,7 +582,7 @@ public sealed class NbHarness
             // Show brief status to user
             var statusColor = result.ExitCode == 0 ? UIColors.SpectreSuccess : UIColors.SpectreWarning;
             var statusIcon = result.ExitCode == 0 ? "✓" : "✗";
-            AnsiConsole.MarkupLine($"[{statusColor}]{statusIcon}[/] [{UIColors.SpectreMuted}]exit {result.ExitCode}[/]");
+            _console.MarkupLine($"[{statusColor}]{statusIcon}[/] [{UIColors.SpectreMuted}]exit {result.ExitCode}[/]");
 
             // A non-zero exit is not flagged as a tool error — it's a normal shell
             // outcome the model should read, matching the prior "Error:"-prefix rule.
@@ -585,7 +590,7 @@ public sealed class NbHarness
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Error: {Markup.Escape(ex.Message)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]Error: {Markup.Escape(ex.Message)}[/]");
             return ToolOutcome.Fail(callId, $"Error executing command: {ex.Message}");
         }
     }
@@ -620,12 +625,12 @@ public sealed class NbHarness
                 var (trusted, symlinkEscape) = TrustSandbox.CheckPath(fullPath, Bash.GetCwd());
                 if (symlinkEscape)
                 {
-                    AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]⚠ Symlink escape:[/] [{UIColors.SpectreMuted}]{Markup.Escape(fullPath)} resolves outside working directory[/]");
+                    _console.MarkupLine($"[{UIColors.SpectreWarning}]⚠ Symlink escape:[/] [{UIColors.SpectreMuted}]{Markup.Escape(fullPath)} resolves outside working directory[/]");
                     // Fall through to manual approval
                 }
                 else if (trusted)
                 {
-                    AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]• write {Markup.Escape(fullPath)} ({lineCount} lines)[/]");
+                    _console.MarkupLine($"[{UIColors.SpectreMuted}]• write {Markup.Escape(fullPath)} ({lineCount} lines)[/]");
 
                     if (WriteFile == null)
                         return Task.FromResult(ToolOutcome.Fail(callId, "Error: Write file tool not initialized"));
@@ -634,12 +639,12 @@ public sealed class NbHarness
                     if (writeResult.Success)
                     {
                         Files.RecordWrite(writeResult.Path);
-                        AnsiConsole.MarkupLine($"[{UIColors.SpectreSuccess}]✓[/] [{UIColors.SpectreMuted}]wrote {writeResult.BytesWritten} bytes[/]");
+                        _console.MarkupLine($"[{UIColors.SpectreSuccess}]✓[/] [{UIColors.SpectreMuted}]wrote {writeResult.BytesWritten} bytes[/]");
                         return Task.FromResult(ToolOutcome.Ok(callId, FormatWriteResult(writeResult.Path, writeResult.BytesWritten, created)));
                     }
                     else
                     {
-                        AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]✗ {Markup.Escape(writeResult.Error ?? "Unknown error")}[/]");
+                        _console.MarkupLine($"[{UIColors.SpectreError}]✗ {Markup.Escape(writeResult.Error ?? "Unknown error")}[/]");
                         return Task.FromResult(ToolOutcome.Fail(callId, $"Error writing file: {writeResult.Error}"));
                     }
                 }
@@ -647,14 +652,14 @@ public sealed class NbHarness
 
             // Outside the sandbox (or reaching outside it via symlink), so it is refused.
             // The size line stays: it says what was refused, not merely that something was.
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]Write:[/] {Markup.Escape(fullPath)}");
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]  {lineCount} lines, {byteCount} bytes[/]");
+            _console.MarkupLine($"[{UIColors.SpectreWarning}]Write:[/] {Markup.Escape(fullPath)}");
+            _console.MarkupLine($"[{UIColors.SpectreMuted}]  {lineCount} lines, {byteCount} bytes[/]");
 
             return Task.FromResult(Deny(callId, $"write_file → {path}", DenyRung, OutsideCwdRemedy));
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Write error: {Markup.Escape(ex.Message)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]Write error: {Markup.Escape(ex.Message)}[/]");
             return Task.FromResult(ToolOutcome.Fail(callId, $"Error during file write: {ex.Message}"));
         }
     }
@@ -673,7 +678,7 @@ public sealed class NbHarness
             // precisely the runs where the model keeps trying to search.
             if (result.Success)
             {
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreSuccess}]OK[/] [{UIColors.SpectreMuted}]{(SearchWeb.HasBackend ? "search complete" : "no backend")}[/]");
+                _console.MarkupLine($"[{UIColors.SpectreSuccess}]OK[/] [{UIColors.SpectreMuted}]{(SearchWeb.HasBackend ? "search complete" : "no backend")}[/]");
                 return ToolOutcome.Ok(callId, result.Output ?? SearchWebTool.DeclaredOnlyNote);
             }
 
@@ -692,26 +697,26 @@ public sealed class NbHarness
             if (_approvalPolicy.DecideFetch() != ApprovalDecision.Allow)
                 return Deny(callId, $"fetch_url: {url}", DenyRung, "approval fetch allow");
 
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]Fetch:[/] {Markup.Escape(url)}");
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]  Warning: outbound network request[/]");
+            _console.MarkupLine($"[{UIColors.SpectreWarning}]Fetch:[/] {Markup.Escape(url)}");
+            _console.MarkupLine($"[{UIColors.SpectreWarning}]  Warning: outbound network request[/]");
 
             var result = await FetchUrl!.FetchAsync(url);
             if (result.Success)
             {
                 var chars = result.Content?.Length ?? 0;
                 var truncNote = result.Truncated ? " (truncated)" : "";
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreSuccess}]✓[/] [{UIColors.SpectreMuted}]{chars:N0} chars{truncNote}[/]");
+                _console.MarkupLine($"[{UIColors.SpectreSuccess}]✓[/] [{UIColors.SpectreMuted}]{chars:N0} chars{truncNote}[/]");
                 return ToolOutcome.Ok(callId, result.Content ?? "");
             }
             else
             {
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]✗ {Markup.Escape(result.Error ?? "Unknown error")}[/]");
+                _console.MarkupLine($"[{UIColors.SpectreError}]✗ {Markup.Escape(result.Error ?? "Unknown error")}[/]");
                 return ToolOutcome.Fail(callId, $"Error: {result.Error}");
             }
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Fetch error: {Markup.Escape(ex.Message)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]Fetch error: {Markup.Escape(ex.Message)}[/]");
             return ToolOutcome.Fail(callId, $"Error during fetch: {ex.Message}");
         }
     }
@@ -735,12 +740,12 @@ public sealed class NbHarness
                 var (trusted, symlinkEscape) = TrustSandbox.CheckPath(fullPath, Bash.GetCwd());
                 if (symlinkEscape)
                 {
-                    AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]⚠ Symlink escape:[/] [{UIColors.SpectreMuted}]{Markup.Escape(fullPath)} resolves outside working directory[/]");
+                    _console.MarkupLine($"[{UIColors.SpectreWarning}]⚠ Symlink escape:[/] [{UIColors.SpectreMuted}]{Markup.Escape(fullPath)} resolves outside working directory[/]");
                     // Fall through to manual approval
                 }
                 else if (trusted)
                 {
-                    AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]• edit {Markup.Escape(fullPath)}[/]");
+                    _console.MarkupLine($"[{UIColors.SpectreMuted}]• edit {Markup.Escape(fullPath)}[/]");
 
                     if (EditFile == null)
                         return ToolOutcome.Fail(callId, "Error: Edit file tool not initialized");
@@ -750,12 +755,12 @@ public sealed class NbHarness
                     {
                         Files.RecordWrite(editResult.Path);
                         var msg = FormatEditResult(editResult.Path, editResult.Replacements);
-                        AnsiConsole.MarkupLine($"[{UIColors.SpectreSuccess}]✓[/] [{UIColors.SpectreMuted}]{Markup.Escape(msg)}[/]");
+                        _console.MarkupLine($"[{UIColors.SpectreSuccess}]✓[/] [{UIColors.SpectreMuted}]{Markup.Escape(msg)}[/]");
                         return ToolOutcome.Ok(callId, msg);
                     }
                     else
                     {
-                        AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]✗ {Markup.Escape(editResult.Error ?? "Unknown error")}[/]");
+                        _console.MarkupLine($"[{UIColors.SpectreError}]✗ {Markup.Escape(editResult.Error ?? "Unknown error")}[/]");
                         return ToolOutcome.Fail(callId, $"Error: {editResult.Error}");
                     }
                 }
@@ -763,20 +768,20 @@ public sealed class NbHarness
 
             // Outside the sandbox, so it is refused. The diff still prints — seeing the edit
             // that was turned away is the whole value of the display on this path.
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]Edit:[/] {Markup.Escape(fullPath)}");
+            _console.MarkupLine($"[{UIColors.SpectreWarning}]Edit:[/] {Markup.Escape(fullPath)}");
 
             var oldPreview = oldString.Length > 200 ? oldString[..200] + "..." : oldString;
             var newPreview = newString.Length > 200 ? newString[..200] + "..." : newString;
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]  - {Markup.Escape(oldPreview)}[/]");
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreSuccess}]  + {Markup.Escape(newPreview)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]  - {Markup.Escape(oldPreview)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreSuccess}]  + {Markup.Escape(newPreview)}[/]");
             if (replaceAll)
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]  (replace all occurrences)[/]");
+                _console.MarkupLine($"[{UIColors.SpectreMuted}]  (replace all occurrences)[/]");
 
             return Deny(callId, $"edit_file → {path}", DenyRung, OutsideCwdRemedy);
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]Edit error: {Markup.Escape(ex.Message)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]Edit error: {Markup.Escape(ex.Message)}[/]");
             return ToolOutcome.Fail(callId, $"Error during file edit: {ex.Message}");
         }
     }
@@ -793,7 +798,7 @@ public sealed class NbHarness
         }
         catch (PatchParseException ex)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]apply_patch parse error: {Markup.Escape(ex.Message)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]apply_patch parse error: {Markup.Escape(ex.Message)}[/]");
             return ToolOutcome.Fail(callId, $"Error parsing patch: {ex.Message}");
         }
 
@@ -806,7 +811,7 @@ public sealed class NbHarness
         }
         catch (PatchApplyException ex)
         {
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]apply_patch error: {Markup.Escape(ex.Message)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreError}]apply_patch error: {Markup.Escape(ex.Message)}[/]");
             return ToolOutcome.Fail(callId, $"Error: {ex.Message}");
         }
 
@@ -834,7 +839,7 @@ public sealed class NbHarness
         RenderPatchSummary(preview);
 
         if (anyEscape)
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]⚠ One or more paths resolve outside working directory via symlink — manual approval required[/]");
+            _console.MarkupLine($"[{UIColors.SpectreWarning}]⚠ One or more paths resolve outside working directory via symlink — manual approval required[/]");
 
         if (allTrusted && !anyEscape)
         {
@@ -844,11 +849,11 @@ public sealed class NbHarness
             }
             catch (Exception ex)
             {
-                AnsiConsole.MarkupLine($"[{UIColors.SpectreError}]apply_patch failed: {Markup.Escape(ex.Message)}[/]");
+                _console.MarkupLine($"[{UIColors.SpectreError}]apply_patch failed: {Markup.Escape(ex.Message)}[/]");
                 return ToolOutcome.Fail(callId, $"Error applying patch: {ex.Message}");
             }
             var summary = FormatApplyPatchResult(preview);
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreSuccess}]✓[/] [{UIColors.SpectreMuted}]{Markup.Escape(summary)}[/]");
+            _console.MarkupLine($"[{UIColors.SpectreSuccess}]✓[/] [{UIColors.SpectreMuted}]{Markup.Escape(summary)}[/]");
             return ToolOutcome.Ok(callId, summary);
         }
 
@@ -857,9 +862,9 @@ public sealed class NbHarness
         return Deny(callId, $"apply_patch (path outside working directory)", DenyRung, OutsideCwdRemedy);
     }
 
-    private static void RenderPatchSummary(PatchPreview preview)
+    private void RenderPatchSummary(PatchPreview preview)
     {
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]Patch:[/] {preview.Files.Count} file(s)");
+        _console.MarkupLine($"[{UIColors.SpectreWarning}]Patch:[/] {preview.Files.Count} file(s)");
         foreach (var fp in preview.Files)
         {
             var (glyph, label) = fp.Kind switch
@@ -879,7 +884,7 @@ public sealed class NbHarness
             var path = fp.Kind == FileOpKind.UpdateAndMove
                 ? $"{fp.OriginalPath} → {fp.FinalPath}"
                 : fp.FinalPath;
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]  {glyph} {label,-13} {Markup.Escape(path)} ({stats})[/]");
+            _console.MarkupLine($"[{UIColors.SpectreMuted}]  {glyph} {label,-13} {Markup.Escape(path)} ({stats})[/]");
         }
     }
 
@@ -901,9 +906,9 @@ public sealed class NbHarness
         // Unescape Unicode sequences for readability (e.g., \u0022 -> ")
         var displayResult = System.Text.RegularExpressions.Regex.Unescape(result);
 
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreInfo}]┌─ Tool: {Markup.Escape(toolName)}[/]");
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]│ Input: {Markup.Escape(argsJson)}[/]");
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreMuted}]└ Output: {Markup.Escape(displayResult)}[/]");
+        _console.MarkupLine($"[{UIColors.SpectreInfo}]┌─ Tool: {Markup.Escape(toolName)}[/]");
+        _console.MarkupLine($"[{UIColors.SpectreMuted}]│ Input: {Markup.Escape(argsJson)}[/]");
+        _console.MarkupLine($"[{UIColors.SpectreMuted}]└ Output: {Markup.Escape(displayResult)}[/]");
     }
 
     /// <summary>
@@ -920,9 +925,9 @@ public sealed class NbHarness
             return true;
 
         if (symlinkEscape)
-            AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]⚠ Symlink escape:[/] [{UIColors.SpectreMuted}]{Markup.Escape(fullPath)} resolves outside working directory[/]");
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]{toolLabel}:[/] {Markup.Escape(fullPath)}");
-        AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]  Warning: path is outside working directory[/]");
+            _console.MarkupLine($"[{UIColors.SpectreWarning}]⚠ Symlink escape:[/] [{UIColors.SpectreMuted}]{Markup.Escape(fullPath)} resolves outside working directory[/]");
+        _console.MarkupLine($"[{UIColors.SpectreWarning}]{toolLabel}:[/] {Markup.Escape(fullPath)}");
+        _console.MarkupLine($"[{UIColors.SpectreWarning}]  Warning: path is outside working directory[/]");
         return false;
     }
 

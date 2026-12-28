@@ -265,10 +265,12 @@ internal sealed class RetryingChatClient : DelegatingChatClient
     private TimeSpan? _lastRequest;
 
     private readonly ProviderTime? _clock;
+    private readonly IAnsiConsole _console;
 
     private RetryingChatClient(IChatClient inner, int maxRetries, TimeSpan maxDelay, TimeSpan budget,
-        TimeSpan floor, ProviderTime? clock) : base(inner)
+        TimeSpan floor, ProviderTime? clock, IAnsiConsole? console) : base(inner)
     {
+        _console = console ?? Chrome.For(null);
         _maxRetries = maxRetries;
         _maxDelay = maxDelay;
         _budget = budget;
@@ -284,7 +286,7 @@ internal sealed class RetryingChatClient : DelegatingChatClient
     /// out of retry, and with no floor set that returns the client untouched.
     /// </summary>
     public static IChatClient Wrap(IChatClient inner, IConfiguration root, IConfiguration entry,
-        ProviderTime? clock = null)
+        ProviderTime? clock = null, IAnsiConsole? console = null)
     {
         var maxRetries = Read("MaxRetries") ?? DefaultMaxRetries;
         var floorMs = Math.Max(0, Read("MinRequestIntervalMs") ?? 0);
@@ -297,7 +299,7 @@ internal sealed class RetryingChatClient : DelegatingChatClient
         var budget = Read("RetryBudgetSeconds") ?? DefaultBudgetSeconds;
         return new RetryingChatClient(inner, Math.Max(0, maxRetries),
             TimeSpan.FromSeconds(Math.Max(1, maxDelay)), TimeSpan.FromSeconds(Math.Max(1, budget)),
-            TimeSpan.FromMilliseconds(floorMs), clock);
+            TimeSpan.FromMilliseconds(floorMs), clock, console);
 
         int? Read(string key) => ReadInt(entry[key]) ?? ReadInt(root[key]);
     }
@@ -372,7 +374,7 @@ internal sealed class RetryingChatClient : DelegatingChatClient
     private async Task OnThrottledAsync(TimeSpan delay, int attempt, CancellationToken cancellationToken)
     {
         RaisePace();
-        AnsiConsole.MarkupLine(
+        _console.MarkupLine(
             $"[{UIColors.SpectreWarning}]⚠ Rate limited by provider; retrying in {delay.TotalSeconds:0.#}s "
             + $"(attempt {attempt + 1}/{_maxRetries})[/]");
 

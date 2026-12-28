@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
-using Spectre.Console;
 using nb.Providers;
 using nb.Harness;
 using nb.MCP;
@@ -17,9 +16,9 @@ public class Program
     // Static services used by the CLI shell. The engine itself is assembled by
     // nb.Core (NbRuntime / Nb.RunAsync); these cover the two shell-only paths:
     // --dump-tools (needs an McpManager) and --validate (needs the provider list).
-    private static McpManager _mcpManager = new McpManager();
+    private static McpManager _mcpManager = new McpManager(Chrome.For(Console.Error));
     private static ConfigurationService _configurationService = null!;
-    private static ProviderManager _providerManager = new ProviderManager();
+    private static ProviderManager _providerManager = new ProviderManager(console: Chrome.For(Console.Error));
 
     private static bool _verbose = false;
     private static bool _dumpTools = false;
@@ -153,18 +152,6 @@ public class Program
             Console.Error.WriteLine("Error: --acp reads the protocol on stdin, so its program must be a file.");
             Environment.Exit(1);
         }
-
-        // All chrome (streamed render, tool noise, warnings) goes to stderr so stdout
-        // carries only the transcript. One seam: every AnsiConsole.* call relocates with this.
-        AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings
-        {
-            Out = new AnsiConsoleOutput(Console.Error),
-        });
-
-        // Honor NO_COLOR (https://no-color.org). Spectre drops ANSI when output is
-        // redirected but does not read NO_COLOR itself; applied after the jsonl swap.
-        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR")))
-            AnsiConsole.Profile.Capabilities.ColorSystem = ColorSystem.NoColors;
 
         if (_showHelp)
         {

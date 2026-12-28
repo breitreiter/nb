@@ -100,34 +100,27 @@ public class DenialGoldenTests : IDisposable
         var policy = new ApprovalPolicy(trust: false, new ApprovalPatterns(), _ => false, null, tier);
         var ledger = new ApprovalLedger();
 
+        // The human half goes to the session's chrome, after the line naming the command.
+        var chrome = new StringWriter();
         var instance = new NbHarness(
             new BashTool(_env, defaultTimeoutSeconds: 120),
             new ReadFileTool(_env), new WriteFileTool(_env), new EditFileTool(_env),
             new FindFilesTool(_env), new GrepTool(_env), new ListDirTool(_env),
-            new FetchUrlTool(), searchWeb: null, new ApplyPatchTool(_env), applyPatchStyle: false);
+            new FetchUrlTool(), searchWeb: null, new ApplyPatchTool(_env), applyPatchStyle: false,
+            console: nb.Utilities.Chrome.For(chrome));
         instance.Configure(policy, verbose: false, ledger);
 
-        // The human half goes to stderr, so capture it rather than letting it leak into
-        // the test runner's output — and so the golden can assert on it.
-        var stderr = new StringWriter();
-        var previous = Console.Error;
-        Console.SetError(stderr);
-        ToolOutcome? outcome;
-        try
-        {
-            outcome = await instance.InvokeAsync(c.Tool, "call-1", c.Args, CancellationToken.None);
-        }
-        finally
-        {
-            Console.SetError(previous);
-        }
+        var outcome = await instance.InvokeAsync(c.Tool, "call-1", c.Args, CancellationToken.None);
 
         Assert.NotNull(outcome);
         Assert.True(outcome!.Value.IsError,
             $"{c.Tool} was not refused under {tier}. The golden only means something if the call was actually denied.");
 
+        var human = chrome.ToString();
+        human = human[human.IndexOf("[nb] denied:", StringComparison.Ordinal)..];
+
         ledger.TryGet("call-1", out var verdict, out var reason);
-        return (outcome.Value.Content.Result?.ToString() ?? "", stderr.ToString(), verdict, reason);
+        return (outcome.Value.Content.Result?.ToString() ?? "", human, verdict, reason);
     }
 
     /// <summary>

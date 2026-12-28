@@ -4,7 +4,7 @@ title: Clear out what the chat client left behind
 created: 2026-12-28
 updated: 2026-12-28
 status: accepted
-state: not started
+state: done
 touches:
   files:
     - rules/preset-floor.md
@@ -112,3 +112,25 @@ chatbots. Leave them alone.
 1. **Delete `BuildSystemPromptSection()`.** Injecting it by default would break the promise
    that a program gets exactly the system text it writes.
 2. **Keep a fixed palette** when theming goes. No call sites change.
+
+## Outcome, 2026-12-28
+
+All four stages landed. Where they differ from the plan:
+
+- **Stage 2** also removed tool detection: every startup ran `which` for 13 tools, and
+  only `BuildSystemPromptSection()` read the answer.
+- **Stage 3 kept the stream on the wire.** Against a local server that took 130 seconds to
+  reply, Anthropic and LocalLlm entries both gave up at 100 seconds without streaming, and
+  finished with it. `RetryingChatClient` now streams and returns the whole reply, so a
+  throttle partway through is retried. Compaction's summary call had been hitting the
+  100-second limit too. Token counts matched before and after on Anthropic and
+  AzureFoundry. OpenAI (its configured model returned 404) and Gemini were not checked.
+- **Stage 4** deleted `MarkdownRenderer`: replies go to stderr as plain text. A denial now
+  goes to the session's `DiagnosticsWriter` like other status lines, so a library host that
+  set none no longer sees it on stderr. `NO_COLOR` is honoured again; sessions had been
+  replacing the console it was set on.
+
+Found and left alone:
+
+- A provider SDK timeout ends the run as `time_budget`, though no budget was set.
+- `SecretScanner` is used only by its own tests.

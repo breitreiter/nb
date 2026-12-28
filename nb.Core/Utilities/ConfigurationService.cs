@@ -145,7 +145,7 @@ public class ConfigurationService
                 var name = m.Groups[1].Value;
                 var resolved = Environment.GetEnvironmentVariable(name);
                 if (resolved is null)
-                    AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]Warning: environment variable '{name}' referenced in appsettings.json is not set[/]");
+                    Chrome.For(Console.Error).MarkupLine($"[{UIColors.SpectreWarning}]Warning: environment variable '{name}' referenced in appsettings.json is not set[/]");
                 return resolved ?? "";
             });
         }

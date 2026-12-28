@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
-using Spectre.Console;
 using nb.Harness;
 using nb.Transcript;
 
@@ -47,19 +46,10 @@ public sealed class NbSession : IDisposable
     public static async Task<NbSession> StartAsync(IConfiguration config, NbOptions? options = null)
     {
         options ??= new NbOptions();
-        RedirectConsole(options.DiagnosticsWriter);
-        try
-        {
-            var runtime = await NbRuntime.BuildAsync(config, options);
-            await runtime.Mcp.ConnectAllAsync();
-            var warnings = runtime.Mcp.FailedServers.Select(f => $"MCP server '{f.Key}' failed to start: {f.Value}").ToList();
-            return new NbSession(runtime, warnings);
-        }
-        catch
-        {
-            RestoreConsole();
-            throw;
-        }
+        var runtime = await NbRuntime.BuildAsync(config, options);
+        await runtime.Mcp.ConnectAllAsync();
+        var warnings = runtime.Mcp.FailedServers.Select(f => $"MCP server '{f.Key}' failed to start: {f.Value}").ToList();
+        return new NbSession(runtime, warnings);
     }
 
     /// <summary>
@@ -138,7 +128,6 @@ public sealed class NbSession : IDisposable
         if (_disposed) return;
         _disposed = true;
         _runtime.Dispose();
-        RestoreConsole();
     }
 
     // Wall time spent evaluating, which becomes duration_ms. Engine startup (config load,
@@ -155,49 +144,4 @@ public sealed class NbSession : IDisposable
             _runtime.Conversation.PauseWallClock();
         }
     }
-
-    // Engine classes still write via AnsiConsole (a 6b cleanup); redirect it to the
-    // diagnostics sink so stdout stays clean for the caller.
-    //
-    // AnsiConsole.Console is process-global, so a naive save/restore pair races when a
-    // host runs several sessions at once: two each save what the other set, and the last
-    // one out restores a writer that belongs to a finished session — leaving the process
-    // console permanently pointed at a dead sink. Refcount instead: the first session in
-    // redirects, the last one out restores, and nobody restores a stale value.
-    //
-    // Residual, and not fixable here: concurrent hosts share the first one's
-    // DiagnosticsWriter, because one global cannot serve two sinks. Routing each session's
-    // diagnostics to its own writer needs the reporter seam that would stop engine
-    // classes writing to a global at all (TODO.md, "engine chrome still lives in
-    // nb.Core"). bugs/Concurrent_Runs_Collide_On_The_Global_Console.md
-    internal static void RedirectConsole(TextWriter? sink)
-    {
-        lock (ConsoleRedirectLock)
-        {
-            if (_consoleRedirectDepth++ == 0)
-            {
-                _savedConsole = AnsiConsole.Console;
-                AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings
-                {
-                    Out = new AnsiConsoleOutput(sink ?? TextWriter.Null),
-                });
-            }
-        }
-    }
-
-    internal static void RestoreConsole()
-    {
-        lock (ConsoleRedirectLock)
-        {
-            if (--_consoleRedirectDepth == 0 && _savedConsole is not null)
-            {
-                AnsiConsole.Console = _savedConsole;
-                _savedConsole = null;
-            }
-        }
-    }
-
-    private static readonly object ConsoleRedirectLock = new();
-    private static int _consoleRedirectDepth;
-    private static IAnsiConsole? _savedConsole;
 }

@@ -4,7 +4,7 @@ using Xunit;
 namespace nb.Tests;
 
 /// <summary>
-/// Pins the mechanism the NO_COLOR gate relies on (Program.cs): forcing a
+/// Pins the mechanism the NO_COLOR gate relies on (Chrome.For): forcing a
 /// profile's ColorSystem to NoColors suppresses SGR color codes even when ANSI
 /// is otherwise available. Spectre 0.52-preview does not read NO_COLOR itself,
 /// so if a future upgrade changes this knob the gate must be revisited.

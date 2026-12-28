@@ -270,6 +270,16 @@ export NB_OUTPUT=bogus
 run_prog "env: invalid NB_OUTPUT exits 1" 1 "run hi"
 unset NB_OUTPUT
 
+# Config loads before a session (and its console) exists, so its warning has to find
+# stderr by itself. On stdout it would corrupt the transcript.
+UNSET_REF_CONFIG=$(mktemp)
+jq '.Unused = "${NB_EVAL_UNSET_VARIABLE}"' "$MOCK_CONFIG" > "$UNSET_REF_CONFIG"
+run_prog_contains "config: an unset \${VAR} is warned about" 0 "NB_EVAL_UNSET_VARIABLE" \
+    "run hi" --config "$UNSET_REF_CONFIG"
+run_prog_jsonl "config: that warning stays off stdout" '.[-1].exit_reason' "ok" \
+    "run hi" --config "$UNSET_REF_CONFIG"
+rm -f "$UNSET_REF_CONFIG"
+
 echo ""
 echo "--- Bash sandbox ---"
 echo ""

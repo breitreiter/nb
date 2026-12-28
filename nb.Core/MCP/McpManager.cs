@@ -7,8 +7,9 @@ using ModelContextProtocol.Protocol;
 
 namespace nb.MCP;
 
-public class McpManager : IDisposable
+public class McpManager(IAnsiConsole? console = null) : IDisposable
 {
+    private readonly IAnsiConsole _console = console ?? Chrome.For(null);
     private readonly List<McpClient> _mcpClients = new();
     private readonly List<AIFunction> _mcpTools = new();
     private readonly List<ResourceInfo> _mcpResources = new();
@@ -111,7 +112,7 @@ public class McpManager : IDisposable
             transport = new HttpClientTransport(new HttpClientTransportOptions
             {
                 Endpoint = new Uri(serverConfig.Endpoint),
-                AdditionalHeaders = ResolveHeaders(serverConfig.Headers)
+                AdditionalHeaders = ResolveHeaders(serverConfig.Headers, _console)
             });
         }
         else
@@ -212,7 +213,7 @@ public class McpManager : IDisposable
     private static readonly System.Text.RegularExpressions.Regex EnvRef =
         new(@"\$\{(\w+)\}");
 
-    internal static IDictionary<string, string>? ResolveHeaders(Dictionary<string, string>? headers)
+    internal static IDictionary<string, string>? ResolveHeaders(Dictionary<string, string>? headers, IAnsiConsole? console = null)
     {
         if (headers == null || headers.Count == 0) return null;
 
@@ -223,7 +224,7 @@ public class McpManager : IDisposable
                 var name = m.Groups[1].Value;
                 var resolved = Environment.GetEnvironmentVariable(name);
                 if (resolved is null)
-                    AnsiConsole.MarkupLine($"[{UIColors.SpectreWarning}]Warning: environment variable '{name}' referenced in mcp.json is not set[/]");
+                    console?.MarkupLine($"[{UIColors.SpectreWarning}]Warning: environment variable '{name}' referenced in mcp.json is not set[/]");
                 return resolved ?? "";
             }));
     }
