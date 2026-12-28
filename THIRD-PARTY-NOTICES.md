@@ -33,7 +33,6 @@ redistributed.
 | Newtonsoft.Json | MIT | Copyright © James Newton-King 2008 |
 | OpenAI | MIT | Copyright (c) 2026 OpenAI (https://openai.com) |
 | PdfPig | Apache-2.0 | Copyright (c) UglyToad |
-| PxSharp | MIT | Copyright (c) Joseph Breitreiter |
 | Spectre.Console | MIT | Copyright (c) Patrik Svensson, Phil Scott, Nils Andresen, Cédric Luthi, Frank Ray |
 | System.* | MIT | © Microsoft Corporation |
 | UglyPrompt | MIT | Copyright (c) Joseph Breitreiter |

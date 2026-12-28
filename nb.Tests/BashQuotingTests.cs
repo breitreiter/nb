@@ -10,7 +10,7 @@ namespace nb.Tests;
 /// </summary>
 public class BashQuotingTests
 {
-    private static BashTool Tool() => new(ShellEnvironment.Detect(Array.Empty<string>()));
+    private static BashTool Tool() => new(ShellEnvironment.Detect());
 
     private static async Task<string> Run(string command)
     {

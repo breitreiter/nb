@@ -224,13 +224,13 @@ Other:
 Native tool that gives the model shell access under a declarative approval policy.
 
 **Files:**
-- `nb.Core/Shell/ShellEnvironment.cs` - Detects OS, shell, architecture, available tools at startup
+- `nb.Core/Shell/ShellEnvironment.cs` - Finds the shell at startup (Git Bash on Windows) and holds the cwd
 - `nb.Core/Shell/BashTool.cs` - Executes commands with timeout, output truncation (sandwich strategy)
 - `nb.Core/Shell/CommandClassifier.cs` - Classifies commands (read/write/delete/run) for approval display
 - `nb.Core/Shell/ApprovalPatterns.cs` - Glob matching for bash auto-approve patterns, fed by `approval bash` directives, `Approval.Bash` in config, and `NbOptions.ApprovePatterns` for library hosts
 
 **Features:**
-- Environment context injected into system prompt (OS, shell, available tools, cwd)
+- No environment context is injected; the tool description names the shell and cwd
 - Command classification shown on the console (e.g., "read: /etc/hosts" vs "run: yarn install") — an observation channel for a human reading the run, not an approval prompt
 - Dangerous command detection with warnings (sudo, rm -rf, etc.)
 - Output sandwich truncation for large outputs (head + tail + stats)
@@ -242,9 +242,8 @@ config says `Approval.Bash`. There is no `--approve` and no bare-prompt invocati
 printf 'approval bash ls *\nrun list the files here\n' | ./nb -
 ```
 
-**Two-directory model:**
-- `launchDirectory` - where nb started (immutable)
-- `shellCwd` - where commands execute, can change via `set_cwd` tool
+**Working directory:** `ShellEnvironment.ShellCwd`, which starts as the directory nb was
+launched in. The `set_cwd` tool changes it.
 
 ## Native File Tools
 Cross-platform file tools that don't require shell access. All read-only tools auto-execute with no approval.

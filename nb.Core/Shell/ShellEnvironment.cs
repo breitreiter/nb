@@ -5,74 +5,23 @@ namespace nb.Shell;
 
 public class ShellEnvironment
 {
-    // Immutable - where nb was launched, where history lives
-    public string LaunchDirectory { get; }
-
-    // Mutable - where shell commands execute
+    // Where shell commands execute; starts as the directory nb was launched in
     public string ShellCwd { get; private set; }
 
-    // Static context detected at startup
-    public string OS { get; }
-    public string OSVersion { get; }
     public string ShellPath { get; }
     public string ShellName { get; }
-    public string Architecture { get; }
-    public string Username { get; }
-    public string HomeDirectory { get; }
-    public bool CaseSensitiveFs { get; }
-    public HashSet<string> AvailableTools { get; }
-    public HashSet<string> MissingTools { get; }
 
-    private ShellEnvironment(
-        string launchDirectory,
-        string os,
-        string osVersion,
-        string shellPath,
-        string shellName,
-        string architecture,
-        string username,
-        string homeDirectory,
-        bool caseSensitiveFs,
-        HashSet<string> availableTools,
-        HashSet<string> missingTools)
+    private ShellEnvironment(string cwd, string shellPath, string shellName)
     {
-        LaunchDirectory = launchDirectory;
-        ShellCwd = launchDirectory;
-        OS = os;
-        OSVersion = osVersion;
+        ShellCwd = cwd;
         ShellPath = shellPath;
         ShellName = shellName;
-        Architecture = architecture;
-        Username = username;
-        HomeDirectory = homeDirectory;
-        CaseSensitiveFs = caseSensitiveFs;
-        AvailableTools = availableTools;
-        MissingTools = missingTools;
     }
 
-    public static ShellEnvironment Detect(IEnumerable<string>? toolsToDetect = null)
+    public static ShellEnvironment Detect()
     {
-        var launchDir = Directory.GetCurrentDirectory();
-        var (os, osVersion) = DetectOS();
         var (shellPath, shellName) = DetectShell();
-        var architecture = DetectArchitecture();
-        var username = Environment.UserName;
-        var homeDir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var caseSensitive = DetectCaseSensitivity();
-
-        var defaultTools = new[]
-        {
-            "python3", "python", "node", "dotnet", "git", "docker",
-            "curl", "jq", "ffmpeg", "magick", "kubectl", "aws", "az"
-        };
-
-        var toolList = toolsToDetect ?? defaultTools;
-        var (available, missing) = DetectTools(toolList);
-
-        return new ShellEnvironment(
-            launchDir, os, osVersion, shellPath, shellName,
-            architecture, username, homeDir, caseSensitive,
-            available, missing);
+        return new ShellEnvironment(Directory.GetCurrentDirectory(), shellPath, shellName);
     }
 
     public void SetCwd(string path)
@@ -81,72 +30,6 @@ public class ShellEnvironment
         if (!Directory.Exists(resolved))
             throw new DirectoryNotFoundException($"Directory not found: {resolved}");
         ShellCwd = resolved;
-    }
-
-    public string BuildSystemPromptSection()
-    {
-        var availableList = AvailableTools.Count > 0
-            ? string.Join(", ", AvailableTools.OrderBy(t => t))
-            : "none detected";
-        var missingList = MissingTools.Count > 0
-            ? string.Join(", ", MissingTools.OrderBy(t => t))
-            : "none";
-
-        var windowsNote = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows)
-            ? "\nThe bash tool runs Git Bash (MSYS2). Use POSIX syntax — NOT PowerShell cmdlets or switches like -Force. Note that MSYS translates Unix-style paths to Windows paths automatically (e.g. /c/Users/... ↔ C:\\Users\\...). If an argument that looks like a path is being mangled, prefix the command with MSYS_NO_PATHCONV=1."
-            : "";
-
-        return $"""
-## Environment
-- OS: {OS} ({OSVersion})
-- Shell: {ShellName}
-- Architecture: {Architecture}
-- User: {Username}
-- Home: {HomeDirectory}
-- Working directory: {ShellCwd}
-- Case-sensitive filesystem: {(CaseSensitiveFs ? "yes" : "no")}
-
-## Available Tools
-Present: {availableList}
-Not found: {missingList}
-
-## Bash Tool
-You have access to a `bash` tool to execute shell commands. Each command requires user approval unless pre-approved via --approve flag.
-Commands execute in: {ShellCwd}
-For complex data processing or multi-step logic, prefer python over long shell pipelines.{windowsNote}
-""";
-    }
-
-    private static (string os, string version) DetectOS()
-    {
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-        {
-            return ("Windows", Environment.OSVersion.VersionString);
-        }
-
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-        {
-            var version = TryRunCommand("sw_vers", "-productVersion") ?? "unknown";
-            return ("macOS", version.Trim());
-        }
-
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-        {
-            // Try to get distro info from /etc/os-release
-            var version = "unknown";
-            if (File.Exists("/etc/os-release"))
-            {
-                var lines = File.ReadAllLines("/etc/os-release");
-                var prettyName = lines.FirstOrDefault(l => l.StartsWith("PRETTY_NAME="));
-                if (prettyName != null)
-                {
-                    version = prettyName.Split('=')[1].Trim('"');
-                }
-            }
-            return ("Linux", version);
-        }
-
-        return ("Unknown", Environment.OSVersion.VersionString);
     }
 
     private static (string path, string name) DetectShell()
@@ -189,46 +72,6 @@ For complex data processing or multi-step logic, prefer python over long shell p
         if (onPath != null && onPath.EndsWith("bash.exe", StringComparison.OrdinalIgnoreCase))
             return onPath;
         return null;
-    }
-
-    private static string DetectArchitecture()
-    {
-        return RuntimeInformation.ProcessArchitecture switch
-        {
-            System.Runtime.InteropServices.Architecture.X64 => "x86_64",
-            System.Runtime.InteropServices.Architecture.X86 => "x86",
-            System.Runtime.InteropServices.Architecture.Arm64 => "arm64",
-            System.Runtime.InteropServices.Architecture.Arm => "arm",
-            _ => RuntimeInformation.ProcessArchitecture.ToString()
-        };
-    }
-
-    private static bool DetectCaseSensitivity()
-    {
-        // Windows and macOS are typically case-insensitive
-        // Linux is typically case-sensitive
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            return false;
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-            return false;
-
-        return true; // Linux default
-    }
-
-    private static (HashSet<string> available, HashSet<string> missing) DetectTools(IEnumerable<string> tools)
-    {
-        var available = new HashSet<string>();
-        var missing = new HashSet<string>();
-
-        foreach (var tool in tools)
-        {
-            if (TryFindCommand(tool) != null)
-                available.Add(tool);
-            else
-                missing.Add(tool);
-        }
-
-        return (available, missing);
     }
 
     private static string? TryFindCommand(string command)

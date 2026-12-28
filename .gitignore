@@ -16,9 +16,5 @@ artifacts/
 *.swp
 *.userosscache
 *.sln.docstates
-.nb_conversation_history.json
-.nb_conversation_history.lock
-.nb_active_kits.json
-.nb_turn_dumps/
 mcp-tools.json
 TODO.md

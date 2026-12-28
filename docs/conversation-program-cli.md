@@ -76,17 +76,6 @@ clean, parseable stdout.
 - `porcelain` — plain text: `TOOL`/`RESULT` lines plus the answer verbatim (a final
   ```` ```json ```` fence survives byte-for-byte).
 
-**Theming** (the chrome on stderr): colours load from `theme.json` next to the
-binary at startup. Names come from [Spectre.Console](https://spectreconsole.net/appendix/colors).
-A high-contrast example (WCAG AAA on the standard Windows console background, #0C0C0C):
-
-```json
-{
-  "Success": "lime", "Error": "red", "Warning": "yellow", "Info": "white",
-  "Muted": "grey70", "Accent": "aqua", "UserPrompt": "lime", "FakeTool": "magenta"
-}
-```
-
 **Exit codes** (`$?`):
 
 | Code | Meaning |

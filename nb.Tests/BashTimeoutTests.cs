@@ -14,7 +14,7 @@ namespace nb.Tests;
 /// </summary>
 public class BashTimeoutTests
 {
-    private static readonly ShellEnvironment Env = ShellEnvironment.Detect(Array.Empty<string>());
+    private static readonly ShellEnvironment Env = ShellEnvironment.Detect();
 
     private static BashTool Tool(int def, int max = 600) =>
         new(Env, defaultTimeoutSeconds: def, maxTimeoutSeconds: max);

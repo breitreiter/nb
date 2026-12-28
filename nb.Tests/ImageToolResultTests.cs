@@ -112,7 +112,7 @@ public class ImageToolResultTests
 
     private static ConversationManager Manager(IChatClient client, string cwd)
     {
-        var env = ShellEnvironment.Detect(Array.Empty<string>());
+        var env = ShellEnvironment.Detect();
         env.SetCwd(cwd);
         return new ConversationManager(client, new McpManager(), new FakeToolManager(),
             new NbHarness(readFile: new ReadFileTool(env)),

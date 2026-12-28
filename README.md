@@ -105,8 +105,6 @@ a particular run, which model, which tools, what is allowed, belongs in the prog
    set `MaxContextTokens` on its entry. Details in [`docs/providers.md`](docs/providers.md).
 2. **MCP servers** (optional). Copy `mcp.example.json` to `mcp.json`. Details in
    [`docs/mcp.md`](docs/mcp.md).
-3. **Theme** (optional). Colors for the stderr chrome in `theme.json`; see the
-   reference, §2.
 
 ### Config resolution
 

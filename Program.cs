@@ -217,7 +217,6 @@ public class Program
         }
 
         var config = _configurationService.GetConfiguration();
-        UIColors.LoadTheme();
 
         await RunProgramAsync(config);
     }

@@ -18,7 +18,7 @@ namespace nb.Tests;
 public class BashOutputBoundTests
 {
     private static BashTool Tool(long ceiling = 8L * 1024 * 1024) =>
-        new(ShellEnvironment.Detect(Array.Empty<string>()),
+        new(ShellEnvironment.Detect(),
             defaultTimeoutSeconds: 120,
             outputByteCeiling: ceiling);
 
