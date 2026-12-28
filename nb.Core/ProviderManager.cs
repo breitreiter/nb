@@ -143,7 +143,7 @@ public class ProviderManager
 
         try
         {
-            // Every caller reaches a client through here (facade, REPL, mid-run
+            // Every caller reaches a client through here (facade, CLI, mid-run
             // provider swaps), so this is the one place retry has to be applied.
             return RetryingChatClient.Wrap(provider.CreateClient(providerConfig), config, providerConfig, ProviderTime);
         }

@@ -1,6 +1,7 @@
 # nb Streaming Output Support
 
-Status: Proposed
+Status: Built, then overtaken (marked 2026-12-28, `plans/chat-era-leftovers.md`). Nobody watches tokens arrive any more; stage 3 of
+that plan decides what is left of it.
 
 ## Overview
 

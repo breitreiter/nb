@@ -1,6 +1,6 @@
 # Task Handoff
 
-Status: Planned
+Status: Retired (marked 2026-12-28, `plans/chat-era-leftovers.md`). Slash commands went with the REPL; a program states its own context.
 
 ## Problem
 

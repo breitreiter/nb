@@ -3,8 +3,8 @@ kind: plan
 title: Onboarding, diagnostics, and kit UX
 created: 2026-06-30
 updated: 2026-06-30
-status: current
-state: exploring
+status: superseded
+state: retired 2026-12-28 (kits and slash commands left with the chat client)
 touches:
   files:
     - Program.cs

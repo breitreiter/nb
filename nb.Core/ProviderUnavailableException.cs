@@ -9,9 +9,8 @@ namespace nb;
 /// dependency, the same way <c>mcp +server</c> does; leaving the previous client live
 /// answers the question with the wrong thing. Mirrors
 /// <see cref="nb.Shell.SandboxUnavailableException"/> and
-/// <c>McpServerUnavailableException</c>: the program path reports it and exits 1, while
-/// the REPL catches it and keeps the session alive — a mistyped line there should not
-/// tear down the session. See bugs/Failed_Provider_Directive_Silently_Substitutes.md.
+/// <c>McpServerUnavailableException</c>: the program path reports it and exits 1.
+/// See bugs/Failed_Provider_Directive_Silently_Substitutes.md.
 /// </summary>
 public sealed class ProviderUnavailableException : Exception
 {

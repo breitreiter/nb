@@ -1,6 +1,7 @@
 # Approval Enhancements
 
-Status: Proposal
+Status: Superseded (marked 2026-12-28, `plans/chat-era-leftovers.md`) by `plans/approval-without-prompts.md`: nothing prompts, so there
+is no approval fatigue to fix. `SecretScanner` was built from it and only its tests use it.
 
 ## Problem
 

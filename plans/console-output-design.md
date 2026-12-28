@@ -1,6 +1,6 @@
 # Console Output Design Sketch
 
-Status: Exploration
+Status: Retired (marked 2026-12-28, `plans/chat-era-leftovers.md`). It designs output for a person watching a session.
 
 ## Layers
 

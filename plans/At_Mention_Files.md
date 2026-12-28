@@ -1,6 +1,7 @@
 # @-Mention File References
 
-Status: Proposed
+Status: Retired (marked 2026-12-28, `plans/chat-era-leftovers.md`). The line editor it extends is gone. The `@file` include in
+program files is a separate, live feature (`ProgramParser`).
 
 ## Problem
 

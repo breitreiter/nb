@@ -1,6 +1,6 @@
 # Skill Selection & Execution for nb
 
-Status: Phase 1 Implemented
+Status: Retired (marked 2026-12-28, `plans/chat-era-leftovers.md`). Phase 1 was built for the chat client and is no longer in the code.
 
 ---
 

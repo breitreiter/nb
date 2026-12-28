@@ -8,8 +8,8 @@ namespace nb.Shell;
 // this sees (bugs/shell-tool-no-filesystem-sandbox.md, closed as accepted by design).
 //
 // It is now wrong everywhere, and scheduled for removal. The "watching human" it was
-// built for was the REPL user, and the REPL is being retired (plans/retire-the-repl.md)
-// because nobody drives it — nb's consumers are file-based runs and library hosts, and a
+// built for was the REPL user, and the REPL is gone (plans/retire-the-repl.md)
+// because nobody drove it — nb's consumers are file-based runs and library hosts, and a
 // coding agent cannot use a TTY line editor at all. With no human watching in any
 // deployment, this rule has none of its benefit and all of its cost: it produces false
 // denials on legitimate work, which corrupts an eval by making a run that failed on a

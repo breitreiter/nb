@@ -1,73 +1,43 @@
 ---
 kind: rule
-title: The persona floor is a preset on the bare human path — never injected into a program
+title: A program gets only the text and tools it asks for
 created: 2026-07-12
-updated: 2026-07-12
+updated: 2026-12-28
 provenance:
   source: claude
 enforces:
   - Program.cs
-  - ProgramEvaluator.cs
+  - nb.Core/ProgramEvaluator.cs
 ---
 
-# The persona floor is a preset, loaded only on the bare human/-p path
+# A program gets only the text and tools it asks for
 
-nb's default persona (the assembled `system.md` + shell-env + provider/model
-prompt layers + NB.md) is a **floor for the interactive / bare-prompt path
-only**. It is a preset that path opts into, not a thing the engine smuggles into
-every run. This is the rc-file rule: `ssh host cmd` doesn't source `.bashrc`, and
-`nb --program p.nb` doesn't get the persona.
+nb adds nothing to a program. What is under test must not be wrapped in something the
+program's author did not write.
 
 ## The clauses
 
-1. **A program is never given an implicit persona.** The `--program` and
-   `--spec` paths evaluate exactly the directives supplied — a bare program with
-   no `system` directive produces **no system message**. This is what an eval
-   harness needs: the thing under test is not silently wrapped in nb's assistant
-   persona. (`ProgramEvaluator` appends only the program's own `system` events;
-   `Program.cs` skips `InitializeWithSystemPrompt` on the program branch.)
+1. **No implicit persona.** nb evaluates exactly the directives it is given. A program
+   with no `system` directive sends no system message.
 
-2. **The persona comes from a preset, visibly.** On the bare human/`-p`/
-   single-shot-prompt path, the persona is the default preset's directives. `nb
-   -p "x"` gets the persona because the preset *carries* it; the directives are
-   inspectable (`--resolve`), not conjured. "Missing prompt" is therefore
-   impossible on the floored path, and its absence on a program is a deliberate
-   choice, not a bug.
+2. **`system` is a plain message.** There is no special "the system prompt". A program may
+   write zero or more `system` directives anywhere. They round-trip like any other
+   message, and a `--seed` transcript's own `system` messages are kept as premise.
 
-3. **`system` is a plain message, not a singular owned prompt.** There is no
-   special-cased "the system prompt." A program may write zero or more `system`
-   directives anywhere; they round-trip like any other message. Nothing is
-   dropped or injected (retires the S2 "seed drops system messages" hack once the
-   seed path routes through the evaluator).
+3. **No implicit MCP tools.** A program reaches no MCP server until it writes
+   `mcp +server` (`plans/tool-surface-directives.md`). Native tools are on by default and
+   filtered with `tools`.
 
-## Status (2026-07-13)
+## How violations look
 
-All three clauses are realized.
+- Environment details (OS, cwd, installed tools) added to the system text by default.
+- A seed's `system` messages dropped or merged.
+- A configured MCP server offered to a program that never named it.
 
-Clause 1 is enforced: the `--program`/`--spec` branch is persona-free
-(`Program.cs`, verified by the "bare program has no system message" eval).
+The first two are checked by `evals/run.sh` ("no persona", "own system message survives").
 
-Clause 2 is realized: the bare `nb "prompt"` path builds the persona as a
-first-class directive list — `BuildDefaultPresetEvents` returns a
-`List<TranscriptEvent>` (today one `SystemEvent`: base prompt + shell-env +
-provider/model prompt layers + NB.md) — and evaluates it through the same
-`ProgramEvaluator` as any program. `InitializeWithSystemPrompt` is gone; the
-persona is no longer an engine-injected prompt but a preset routed through the
-engine. The preset is also a *named* built-in the resolver hands back: `--spec
-chat` returns the same computed `BuildDefaultPresetEvents` (a computed built-in,
-not `BuiltInSpecs` text), so `nb "x"` and `nb --spec chat "x"` produce a
-byte-identical persona and a program can opt into the floor explicitly (`nb
---spec chat --program p.nb`).
+## Revisions
 
-Clause 3 is realized: a `--seed` transcript's own `system` messages now survive
-(`Program.LoadSeed` appends them as premise instead of dropping them with a
-warning). They append after the default preset's persona, no different from any
-other seeded turn. Verified by the "seed: own system message survives" eval
-(count of system events = preset's 1 + seed's 1 = 2).
-
-The same "no implicit floor for a program" principle now extends to the MCP tool
-surface (`plans/tool-surface-directives.md`): a program is **strict-empty** for
-MCP — it exposes no servers until it writes `mcp +server` — while the bare
-`nb "prompt"` path keeps exposing every connected server. So `--spec chat`
-reproduces the persona floor but *not* the MCP surface; the equivalence in clause
-2 is persona-only. (Native tools stay all-on for both, filtered by `tools`.)
+- **2026-12-28.** The rule was about a default persona for the bare `nb "prompt"` path,
+  and about keeping it out of programs. That path and its `--spec chat` preset are gone,
+  so there is no floor left to describe. The filename is kept because plans cite it.

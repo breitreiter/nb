@@ -1,6 +1,7 @@
 # Context Management
 
-Status: Research
+Status: Overtaken (marked 2026-12-28, `plans/chat-era-leftovers.md`). `MaxContextTokens` and compaction in `ConversationManager` shipped;
+the history file it mentions is gone.
 
 ## Problem
 

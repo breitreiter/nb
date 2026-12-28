@@ -1,5 +1,7 @@
 # Console Output Audit
 
+Status: Retired (marked 2026-12-28, `plans/chat-era-leftovers.md`). It audits the chat client's console.
+
 ## Taxonomy
 
 ### 1. Banners & Chrome — App identity, session framing
