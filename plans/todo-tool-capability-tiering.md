@@ -29,7 +29,7 @@ change helps weak local models without regressing strong ones — because
 whatever we pick here gets duplicated.
 
 Source material: OpenAI GPT-5.x guidance digest (`/tmp/gpt-todo-tool.md`,
-captured as imp note `2026-06-03-150106-gpt5x-todo-tool-phase-completeness-contract`).
+reproduced in the appendix below).
 
 ## Current behavior (the control, "V0")
 
@@ -75,7 +75,7 @@ V0 is fine-to-good for Sonnet, and a net drag on weak local models
    model can't loop into MaxToolCalls. Provider-agnostic; strong models
    rarely hit it.
 
-Boundary decision already settled (see imp note): the `Blocked` state and
+Boundary decision already settled (see the appendix): the `Blocked` state and
 completeness contract stay **provider-agnostic** in shared code. Provider-
 unique turn mechanisms (OpenAI `phase` / `previous_response_id`) are NOT
 lifted into the shared layer — if ever needed they stay inside a plugin's
@@ -173,6 +173,26 @@ per (model × variant) cell to see variance.
 | GLM (mechanism-only) | V-fix | | | | | | | | |
 
 ## After the test
-- Distill the outcome into an imp learning (capability-tiering rule for
+- Record the outcome in this plan (capability-tiering rule for
   todo tools) so the decision — not just the code — fans out to the other
   projects.
+
+## Appendix: the GPT-5.x guidance note (captured 2026-06-03)
+
+Moved here verbatim on 2026-12-28 when the imp substrate was retired. It predates the
+removal of nb's `system.*.md` prompts, so its last bullet no longer describes the code.
+
+Source: OpenAI GPT-5.x guidance digest (saved at /tmp/gpt-todo-tool.md). Relevant to our session todo tool (TodoTool.cs / TodoManager.cs) and the pending-todo stop-condition in ConversationManager.cs.
+
+The GPT-5 "model emits a preamble/progress note then ends the turn as if done" failure — the thing our pending-todo reminder was built to fight — has a real API-level fix now, not just a prompt one:
+
+1. `phase` parameter (Responses API, introduced GPT-5.4, carried into GPT-5.5): tag assistant items `phase: "commentary"` for intermediate updates vs `phase: "final_answer"` for the completed answer. Missing/dropped `phase` "can cause preambles to be interpreted as final answers and degrade behavior" on multi-step tasks. If you replay assistant items into the next request manually (instead of `previous_response_id`), you MUST round-trip the original `phase` values verbatim or you reintroduce the bug. This is the real lever; the `<persistence>` reminder hack is now a fallback, not load-bearing.
+
+2. Completeness contract still recommended for long-horizon work: treat the task as incomplete until all items are covered or explicitly marked `[blocked]`; keep an internal checklist; reconcile every TODO at closure as Done / Blocked (one-sentence reason) / Cancelled; never end with `in_progress` or `pending`. This is the structured, state-gated version of our reminder nag.
+
+3. Codex-tuned line (GPT-5.3-Codex): advice INVERTS — remove upfront-plan and preamble prompting, because for those models it can cause the model to stop abruptly before the rollout completes. A todo-tool shape that forces an early plan-emit step is counterproductive there.
+
+Implications for our todo tool:
+- We have no `Blocked` status and no reason field — TodoStatus is only Pending/InProgress/Completed/Cancelled. The contract wants Blocked(+reason) as a legitimate terminal state distinct from Cancelled.
+- Our ConversationManager pending-todo reminder is exactly the prompt-level "keep working" nag the guidance now classes as a fallback. The durable fix is provider-level (phase / previous_response_id), which lives in the provider plugins, not the todo tool.
+- Our system.md tells the model to "write the checklist FIRST, then execute" — that's the plan-emit-early pattern that HELPS mainline models but HURTS the Codex line. Given we already do model-specific prompts, this guidance should be gated by model family rather than unconditional.

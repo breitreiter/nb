@@ -3,7 +3,7 @@ kind: plan
 title: Consolidate project knowledge under project/ and retire the imp substrate
 state: active
 created: 2026-09-08
-updated: 2026-09-08
+updated: 2026-12-28
 ---
 
 # Consolidate project knowledge under `project/`, retire the imp substrate
@@ -175,3 +175,20 @@ Six commits, each independently green:
 
 Steps 4 and 5 are the ones worth reviewing as a pair — the tree is briefly
 inconsistent between them, so don't stop in the middle.
+
+## Revisions
+
+### 2026-12-28 — imp retired on its own; the `project/` move is still undecided
+
+Step 3 and the imp half of step 6 are done, separately from the `project/` move, which
+removes no clutter and touches far more files.
+
+- `imp/` is deleted per the disposition table, with one change: the GPT-5.x note went into
+  an appendix of `plans/todo-tool-capability-tiering.md`, the plan that cites it, because
+  there is no `project/learnings/` to hold it.
+- `../nb.imp-proposals/` was already gone, so its three proposals were not re-read here.
+- Step 1 is moot: d73e95d moved the repro directory to `bugs/repro-trust-no-match/`.
+- CLAUDE.md's imp section is now a short "Project knowledge" list.
+
+If the move goes ahead, redo its numbers first: `bugs/` is now a read-only archive, and
+the references to rewrite have grown (163 matching lines on 2026-12-28, against 125 here).

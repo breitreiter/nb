@@ -36,6 +36,3 @@ enforces:
 ## How violations look
 - <example of code that would violate this rule, if useful>
 ```
-
-See `../_meta/conventions.md` for the full frontmatter spec and drift
-semantics.
