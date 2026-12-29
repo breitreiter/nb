@@ -93,6 +93,7 @@ public static class AtifWriter
                     var callExtra = new JsonObject();
                     if (Str(ev, "approved") is { } approved) callExtra["approved"] = approved;
                     if (Str(ev, "approval_reason") is { } reason) callExtra["approval_reason"] = reason;
+                    if (ev["mcp"] is { } mcp) callExtra["mcp"] = mcp.DeepClone();
                     if (callExtra.Count > 0) call["extra"] = callExtra;
                     (AgentStep(entry)["tool_calls"] ??= new JsonArray()).AsArray().Add(call);
                     break;

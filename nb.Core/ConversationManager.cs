@@ -143,6 +143,7 @@ public class ConversationManager
         _console = console ?? Chrome.For(null);
         _client = client;
         _mcpManager = mcpManager;
+        Journal = new RunJournal { McpToolNamed = mcpManager.ToolNamed };
         _fakeToolManager = fakeToolManager;
         _harness = harness;
         Approvals = new ApprovalLedger(Journal);
@@ -251,7 +252,7 @@ public class ConversationManager
     public NbHarness Harness => _harness;
 
     /// <summary>The run's record, written as it happens. The transcript is its events.</summary>
-    public RunJournal Journal { get; } = new();
+    public RunJournal Journal { get; }
 
     /// <summary>Approval verdicts recorded during the run; each is also stamped on its journaled call.</summary>
     public ApprovalLedger Approvals { get; }

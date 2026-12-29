@@ -15,6 +15,7 @@ public class McpManager(IAnsiConsole? console = null) : IDisposable
     private readonly List<ResourceInfo> _mcpResources = new();
     private readonly List<string> _connectedServerNames = new();
     private readonly Dictionary<string, List<AIFunction>> _toolsByServer = new();
+    private readonly Dictionary<string, Transcript.McpToolRef> _toolsByName = new();
     private readonly HashSet<string> _alwaysAllowTools = new();
     private readonly Dictionary<string, string> _failedServers = new();
     private McpConfig _config = new();
@@ -167,6 +168,7 @@ public class McpManager(IAnsiConsole? console = null) : IDisposable
         var prefixed = tools.Select(t => (AIFunction)t.WithName($"{serverName}_{t.Name}")).ToList();
         _toolsByServer[serverName] = prefixed;
         _mcpTools.AddRange(prefixed);
+        foreach (var tool in tools) _toolsByName.TryAdd($"{serverName}_{tool.Name}", new(serverName, tool.Name));
 
         if (serverConfig.AlwaysAllow != null)
         {
@@ -248,6 +250,9 @@ public class McpManager(IAnsiConsole? console = null) : IDisposable
     {
         return _connectedServerNames.AsReadOnly();
     }
+
+    /// <summary>The server and tool behind a name the model calls, or null when it is no connected server's.</summary>
+    public Transcript.McpToolRef? ToolNamed(string name) => _toolsByName.GetValueOrDefault(name);
 
     public bool IsAlwaysAllowed(string toolName)
     {

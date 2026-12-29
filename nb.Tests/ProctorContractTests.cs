@@ -22,8 +22,10 @@ public class ProctorContractTests
 {
     /// <summary>
     /// <c>Run/Ingest.cs</c> <c>Kinds[Arm.Nb]</c>: every tool name proctor can give a kind.
-    /// Any other name is <c>adapter_unmapped</c>. MCP, fake and <c>nb_*_resources</c> tools are
-    /// out of scope: no proctor suite declares them, and their names are the suite's, not nb's.
+    /// Any other name is <c>adapter_unmapped</c>. An MCP server's
+    /// tool gets its kind from the call's <c>mcp</c> (<c>McpProvenanceTests</c>), and the two
+    /// <c>nb_*_resource(s)</c> tools offered beside one are in proctor's table. Fake tools are
+    /// out of scope: their names are the suite's, not nb's.
     /// </summary>
     private static readonly HashSet<string> ProctorToolNames =
     [

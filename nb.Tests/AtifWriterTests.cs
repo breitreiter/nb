@@ -20,7 +20,7 @@ public class AtifWriterTests
 
     // nb's documented `extra` keys, by where they sit. Anything else is an undocumented field.
     private static readonly HashSet<string> StepExtra = ["source", "keys", "assistant_json"];
-    private static readonly HashSet<string> CallExtra = ["approved", "approval_reason"];
+    private static readonly HashSet<string> CallExtra = ["approved", "approval_reason", "mcp"];
     private static readonly HashSet<string> ResultExtra = ["result"];
     private static readonly HashSet<string> MetricsExtra = ["estimated"];
     private static readonly HashSet<string> TopExtra = ["result"];

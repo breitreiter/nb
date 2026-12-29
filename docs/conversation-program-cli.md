@@ -397,7 +397,7 @@ and `"turn"` (a monotonic per-round counter; `null` on run-level events).
 | `system` | `text` \| `content` | System-role message. |
 | `user` | `text` \| `content` | User-role message. Enrichment: `source` names a turn nb injected rather than the program authoring it — `"loop"` for the doom-loop nudge, `"todo"` for the pending-todo reminder. Absent on a turn the program wrote. |
 | `assistant_text` | `text` \| `content` | Assistant prose. |
-| `tool_call` | `id`, `name`, `arguments` (JSON obj, types preserved), `approved`?, `approval_reason`? | A tool invocation. `id` is the join key. `approved` is `allow`/`deny`; `approval_reason` names the ladder rung that decided it (`pre-approved`, `safe`, `trust`, `default-deny`, `no-match`). A **denial** appends the near miss in parentheses — which rungs were consulted, and for each whether it was *skipped* (switched off elsewhere, e.g. `Trust=false`) or *refused* (evaluated and said no, with the cause). The rung stays the leading token, so filtering on `no-match` by prefix keeps working. |
+| `tool_call` | `id`, `name`, `arguments` (JSON obj, types preserved), `approved`?, `approval_reason`?, `mcp`? | A tool invocation. `id` is the join key. `approved` is `allow`/`deny`; `approval_reason` names the ladder rung that decided it (`pre-approved`, `safe`, `trust`, `default-deny`, `no-match`). A **denial** appends the near miss in parentheses — which rungs were consulted, and for each whether it was *skipped* (switched off elsewhere, e.g. `Trust=false`) or *refused* (evaluated and said no, with the cause). The rung stays the leading token, so filtering on `no-match` by prefix keeps working. `mcp` is `{server, tool}` on a call to an MCP server's tool: the server as `mcp.json` names it and the tool as the server does, which `name` joins with an underscore. |
 | `tool_result` | `id`, `output` (exact model-facing string), `result`? | The result for the matching `id`. `output` round-trips byte-for-byte. |
 | `run` | `prompt`? | Invocation directive. On output, a past run appears as the `assistant_text` it produced. |
 | `provider` / `model` | `name` | Config directive. |
@@ -408,7 +408,7 @@ and `"turn"` (a monotonic per-round counter; `null` on run-level events).
 | `budget` | `key`, `value` | Resource-budget directive (`tokens` \| `tool_calls` \| `wall_ms`). |
 
 **Enrichment events** (emitted on output, **ignored on seed-load**): `thinking`
-(`text`), `assistant_json` (`value`), and the `approved`/`approval_reason`/`result` fields.
+(`text`), `assistant_json` (`value`), and the `approved`/`approval_reason`/`mcp`/`result` fields.
 
 `assistant_json` follows an `assistant_text` whose message **ends** in a ```` ```json ````
 fence that parses, carrying the parsed value — a convenience so a consumer wanting the
@@ -524,7 +524,7 @@ validator (`python -m harbor.utils.trajectory_validator`) accepts every file nb 
 | `session_id` | the run's id, `nb-` and 32 hex digits, made when the run starts. Under `--acp` it is the protocol's `sessionId`, and the same in every rewrite of the file. |
 | `agent` | `{name: "nb", version, model_name}`: the version without its `+commit` suffix (the full one is in `extra.result.nb_version`), and the trailer's `model`. |
 | a `system` / `user` step | each `system` / `user` event. A multipart message flattens to its text parts and each image's `note`, newline-joined. A user turn nb injected carries `extra.source`, as on the JSONL. |
-| an `agent` step | one per turn: the turn's `assistant_text` (newline-joined) as `message`, `thinking` as `reasoning_content`, each `tool_call` in `tool_calls` (`extra.approved`, `extra.approval_reason`) and each `tool_result` in `observation.results` (`content` is `output`; `extra.result` is the structured result). The parsed answer is `extra.assistant_json`. |
+| an `agent` step | one per turn: the turn's `assistant_text` (newline-joined) as `message`, `thinking` as `reasoning_content`, each `tool_call` in `tool_calls` (`extra.approved`, `extra.approval_reason`, `extra.mcp`) and each `tool_result` in `observation.results` (`content` is `output`; `extra.result` is the structured result). The parsed answer is `extra.assistant_json`. |
 | a step's `timestamp` | when its first event entered the run, UTC. |
 | an agent step's `model_name`, `metrics`, `llm_call_count` | the model call that produced it: the model that answered, `prompt_tokens`, `completion_tokens`, `cost_usd` when the entry declares a price, and `llm_call_count: 1`. A step no model call produced (nb's own "Stopped:" notes, an `assistant` turn the program wrote) carries none of the three. |
 | `final_metrics` | the trailer's usage as `total_prompt_tokens` / `total_completion_tokens`, `total_cost_usd` when priced, and `total_steps`. |
@@ -555,6 +555,7 @@ runs it when `uv` is on the PATH.
 | a step's `actions` | a `tool_call` and its `tool_result` as one action: `name`, `arguments`, `output` (one `text` part, the `output`), `start_time` and `end_time`. |
 | an action's `action_id` | the call's id. An id must be unique in a trajectory, so one the provider repeats is `<step>:<id>`, with the provider's own as `extensions["org.dreamlands.nb"].call_id`. |
 | an action's `approval` | `{decision, authority: "policy", reason}`: `approved` for `allow`, `rejected` for `deny`, and the `approval_reason`. |
+| an action's `canonical` | on a call to an MCP server's tool, `{type: "mcp_tool", mcp: {server_name, tool_name}}`. nb says no other canonical action. |
 | a step's `start_time`, `end_time` | when its first and its last event entered the run, UTC; `end_time` only when later. |
 | an agent step's `metrics`, `model` | the model call that produced it: `input_tokens`, `output_tokens`, `cost_usd` when priced. `model` only when it is not the agent's. |
 | `extensions["org.dreamlands.nb"]` on a step | `source` and `keys` on a user turn nb injected; `assistant_json`, the parsed answer. |

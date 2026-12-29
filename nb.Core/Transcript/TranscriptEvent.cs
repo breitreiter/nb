@@ -101,7 +101,17 @@ public sealed record ToolCallEvent : TranscriptEvent
     /// and "allowed because the run was trusted" are different experiments.
     /// </summary>
     public string? ApprovalReason { get; init; }
+
+    /// <summary>
+    /// Enrichment: the MCP server and tool the call names, null for any other tool. Ignored
+    /// on seed-load. <see cref="Name"/> is the two joined by an underscore, which either may
+    /// itself contain, so a reader cannot take them back out of it.
+    /// </summary>
+    public McpToolRef? Mcp { get; init; }
 }
+
+/// <summary>An MCP server's tool: the server as mcp.json names it, the tool as the server does.</summary>
+public sealed record McpToolRef(string Server, string Tool);
 
 public sealed record ToolResultEvent : TranscriptEvent
 {

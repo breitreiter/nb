@@ -77,6 +77,13 @@ public static class TranscriptSerializer
                 if (tc.Arguments is not null) { w.WritePropertyName("arguments"); tc.Arguments.WriteTo(w); }
                 if (tc.Approved is not null) w.WriteString("approved", tc.Approved);
                 if (tc.ApprovalReason is not null) w.WriteString("approval_reason", tc.ApprovalReason);
+                if (tc.Mcp is { } mcp)
+                {
+                    w.WriteStartObject("mcp");
+                    w.WriteString("server", mcp.Server);
+                    w.WriteString("tool", mcp.Tool);
+                    w.WriteEndObject();
+                }
                 break;
             case ToolResultEvent tr:
                 w.WriteString("id", tr.Id);
@@ -260,6 +267,7 @@ public static class TranscriptSerializer
                     Arguments = ReadObject(root, "arguments"),
                     Approved = GetString(root, "approved"),
                     ApprovalReason = GetString(root, "approval_reason"),
+                    Mcp = ReadObject(root, "mcp") is { } mcp && (string?)mcp["server"] is { } server && (string?)mcp["tool"] is { } tool ? new(server, tool) : null,
                 };
             case "tool_result":
                 return new ToolResultEvent

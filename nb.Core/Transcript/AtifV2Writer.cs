@@ -81,6 +81,8 @@ public static class AtifV2Writer
                     };
                     if (call.Approved is { } approved)
                         action.Approval = new() { Decision = approved == Shell.ApprovalLedger.Deny ? "rejected" : "approved", Authority = "policy", Reason = call.ApprovalReason };
+                    if (call.Mcp is { } mcp)
+                        action.Canonical = new() { Type = "mcp_tool", Mcp = new() { ServerName = mcp.Server, ToolName = mcp.Tool } };
                     if (id != call.Id) Own(action)["call_id"] = call.Id;
                     (step.Actions ??= []).Add(action);
                     (step.Content ??= []).Add(new() { Type = "action", ActionId = id });

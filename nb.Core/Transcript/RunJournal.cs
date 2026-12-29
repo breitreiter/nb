@@ -32,6 +32,9 @@ public sealed class RunJournal
     /// </summary>
     public event Action<JournalEntry>? Written;
 
+    /// <summary>Which MCP server's tool a name is, asked of every call as it is journaled; null when no server can be connected.</summary>
+    public Func<string, McpToolRef?>? McpToolNamed { get; init; }
+
     public List<TranscriptEvent> Events => _entries.Select(e => e.Event).ToList();
 
     /// <summary>
@@ -55,6 +58,7 @@ public sealed class RunJournal
             var tagged = e switch
             {
                 UserEvent u when source is not null => u with { Source = source },
+                ToolCallEvent c => c with { Mcp = McpToolNamed?.Invoke(c.Name) },
                 _ => e,
             };
             Add(new JournalEntry(tagged, at, round));
