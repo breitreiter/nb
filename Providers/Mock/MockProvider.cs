@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 
@@ -122,14 +123,18 @@ public class MockChatClient : IChatClient
         // turn terminates after one round instead of re-emitting the call forever.
         // Per turn, not per history: a second run (or ACP prompt) scripts its own.
         const string toolPrefix = "MOCK:tool=";
+        // MOCK:toolargs=<name> <json object> is the same, with the arguments given whole:
+        // what an MCP tool with an array or object parameter needs.
+        const string toolArgsPrefix = "MOCK:toolargs=";
         bool toolAlreadyRan = chatMessages.Reverse().TakeWhile(m => m.Role != ChatRole.User).Any(m => m.Role == ChatRole.Tool);
-        if (!toolAlreadyRan && lastUserMessage.StartsWith(toolPrefix, StringComparison.OrdinalIgnoreCase))
+        bool jsonArgs = lastUserMessage.StartsWith(toolArgsPrefix, StringComparison.OrdinalIgnoreCase);
+        if (!toolAlreadyRan && (jsonArgs || lastUserMessage.StartsWith(toolPrefix, StringComparison.OrdinalIgnoreCase)))
         {
-            var spec = lastUserMessage[toolPrefix.Length..];
+            var spec = lastUserMessage[(jsonArgs ? toolArgsPrefix : toolPrefix).Length..];
             var parts = spec.Split(' ', 2);
             var name = parts[0];
             var arg = parts.Length > 1 ? parts[1] : "";
-            var call = new FunctionCallContent("mock-call-1", name, BuildToolArgs(name, arg));
+            var call = new FunctionCallContent("mock-call-1", name, jsonArgs ? ParseToolArgs(arg) : BuildToolArgs(name, arg));
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, new List<AIContent> { call }));
         }
 
@@ -191,6 +196,19 @@ public class MockChatClient : IChatClient
 
             _ => new() { ["input"] = arg },
         };
+
+    // Values stay JsonElements, which is what a real provider's adapter hands nb. Anything
+    // but an object is refused rather than sent as {"input": …}: a typo in a script should
+    // not reach the server as a different call.
+    private static Dictionary<string, object?> ParseToolArgs(string json)
+    {
+        try
+        {
+            if (JsonSerializer.Deserialize<Dictionary<string, object?>>(json) is { } args) return args;
+        }
+        catch (JsonException) { }
+        throw new InvalidOperationException($"MOCK:toolargs= takes '<tool> <JSON object>', and the arguments are not a JSON object: '{json}'");
+    }
 
     private static string? ParseMockInstruction(string message)
     {

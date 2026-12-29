@@ -13,6 +13,15 @@ verbatim. No API key, no network.
 echo 'run MOCK:response=hi' | ./nb - --output jsonl
 ```
 
+`MOCK:toolargs=<tool> <JSON object>` scripts one tool call with those arguments, which
+is how to exercise an MCP tool that takes an array or an object:
+
+```
+mcp +server
+approval mcp server/*
+run MOCK:toolargs=server_tool {"items":[{"id":"a"},{"id":"b"}]}
+```
+
 Other `MOCK:` forms script tool calls, loops, and failures. They are listed in
 `Providers/Mock/MockProvider.cs`, and `evals/run.sh` uses most of them.
 
