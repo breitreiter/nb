@@ -24,7 +24,7 @@ public sealed class McpProvenanceTests : IDisposable
             elif method == "tools/list":
                 answer["result"] = {"tools": [{"name": "find_all", "description": "finds", "inputSchema": {"type": "object"}}]}
             elif method == "tools/call":
-                answer["result"] = {"content": [{"type": "text", "text": "found"}]}
+                answer["result"] = {"content": [{"type": "text", "text": "three notes"}]}
             else:
                 answer["error"] = {"code": -32601, "message": "no such method"}
             print(json.dumps(answer), flush=True)
@@ -42,7 +42,7 @@ public sealed class McpProvenanceTests : IDisposable
         var call = result.Events.OfType<ToolCallEvent>().Single();
         Assert.Equal("my_notes_find_all", call.Name);
         Assert.Equal(new McpToolRef("my_notes", "find_all"), call.Mcp);
-        Assert.Contains("found", result.Events.OfType<ToolResultEvent>().Single().Output);
+        Assert.Contains("three notes", result.Events.OfType<ToolResultEvent>().Single().Output);
 
         var line = TranscriptSerializer.SerializeEvent(call);
         Assert.Equal("""{"server":"my_notes","tool":"find_all"}""", JsonNode.Parse(line)!["mcp"]!.ToJsonString());
@@ -88,6 +88,6 @@ public sealed class McpProvenanceTests : IDisposable
         var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
         var repo = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", ".."));
         var providers = Path.Combine(repo, "bin", Path.GetFileName(Path.GetDirectoryName(baseDir)!), Path.GetFileName(baseDir), "providers");
-        return await Nb.Program().Run(prompt).RunAsync(config, new NbOptions { ProvidersDirectory = providers, McpManifestPath = manifest });
+        return await Nb.Program().Add([new McpEvent { Add = ["my_notes"] }]).Run(prompt).RunAsync(config, new NbOptions { ProvidersDirectory = providers, McpManifestPath = manifest });
     }
 }

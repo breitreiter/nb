@@ -550,14 +550,7 @@ public class ConversationManager
                                 var resourceTool = mcpTools.FirstOrDefault(t => t.Name == wireCall.Name);
                                 if (resourceTool != null)
                                 {
-                                    var arguments = new AIFunctionArguments();
-                                    if (wireCall.Arguments != null)
-                                    {
-                                        foreach (var kvp in wireCall.Arguments)
-                                        {
-                                            arguments[kvp.Key] = kvp.Value?.ToString();
-                                        }
-                                    }
+                                    var arguments = new AIFunctionArguments(wireCall.Arguments);
 
                                     _console.MarkupLine($"[{UIColors.SpectreMuted}]• calling {wireCall.Name}[/]");
                                     try
@@ -635,14 +628,7 @@ public class ConversationManager
                                     }
 
                                     // Execute approved MCP tool
-                                    var arguments = new AIFunctionArguments();
-                                    if (wireCall.Arguments != null)
-                                    {
-                                        foreach (var kvp in wireCall.Arguments)
-                                        {
-                                            arguments[kvp.Key] = kvp.Value?.ToString();
-                                        }
-                                    }
+                                    var arguments = new AIFunctionArguments(wireCall.Arguments);
 
                                     _console.MarkupLine($"[{UIColors.SpectreMuted}]• calling {wireCall.Name}[/]");
                                     try
