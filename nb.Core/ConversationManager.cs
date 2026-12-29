@@ -181,17 +181,20 @@ public class ConversationManager
     /// <summary>Override the per-turn tool-call cap (the <c>budget tool_calls</c> directive). Wins over config and the trust-mode floor.</summary>
     public void SetMaxToolCalls(int max) => _maxToolCalls = Math.Max(0, max);
 
-    // Temperature and presence penalty are the new entry's or nothing: a null here means
-    // the entry sets none, not "keep the last entry's" (issue #11).
-    public void SwitchProvider(IChatClient newClient, string providerName, int maxContextTokens = DEFAULT_MAX_CONTEXT_TOKENS,
-        int? maxOutputTokens = null, float? temperature = null, float? presencePenalty = null)
+    // Every setting is the new entry's: a null Temperature or PresencePenalty means the
+    // entry sets none, not "keep the last entry's" (issue #11). Null settings change nothing.
+    public void SwitchProvider(IChatClient newClient, string providerName, EntrySettings? settings)
     {
         _client = newClient;
         _currentProviderName = providerName;
-        _maxContextTokens = maxContextTokens;
-        if (maxOutputTokens is { } cap) _maxOutputTokens = cap;
-        _temperature = temperature;
-        _presencePenalty = presencePenalty;
+        if (settings is not null)
+        {
+            _maxContextTokens = settings.MaxContextTokens;
+            _maxOutputTokens = settings.MaxOutputTokens;
+            _temperature = settings.Temperature;
+            _presencePenalty = settings.PresencePenalty;
+            _harness.ApplyPatchStyle = settings.ApplyPatchStyle;
+        }
         _console.MarkupLine($"[{UIColors.SpectreSuccess}]✓ Switched to provider: {providerName}[/]");
     }
 

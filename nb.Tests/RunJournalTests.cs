@@ -64,7 +64,7 @@ public class RunJournalTests
     }
 
     private static ProgramEvaluator Evaluator(NbRuntime runtime) =>
-        new(runtime.Conversation, runtime.ClientFactory, new List<string>(), runtime.DefaultHarnessFor, runtime.TemperatureFor);
+        new(runtime.Conversation, runtime.ClientFactory, new List<string>(), runtime.DefaultHarnessFor, runtime.SettingsFor);
 
     private static IConfiguration MockConfig(int? maxContextTokens = null) =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

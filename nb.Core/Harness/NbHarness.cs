@@ -75,11 +75,11 @@ public sealed class NbHarness
     public ApplyPatchTool? ApplyPatch { get; }
 
     /// <summary>
-    /// <c>EditToolStyle: ApplyPatch</c> on the active provider entry. It selects which
+    /// <c>EditToolStyle: ApplyPatch</c> on the provider entry in effect; a switch sets it. It selects which
     /// edit surface nb's own harness advertises — apply_patch, or write_file + edit_file —
     /// and nothing else; both are always constructed.
     /// </summary>
-    public bool ApplyPatchStyle { get; }
+    public bool ApplyPatchStyle { get; internal set; }
 
     /// <summary>Todo state is per-run and rides the tool surface, so the harness owns it.</summary>
     public TodoManager Todos => _todos;

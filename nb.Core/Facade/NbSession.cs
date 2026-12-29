@@ -26,7 +26,7 @@ public sealed class NbSession : IDisposable
     {
         _runtime = runtime;
         _warnings = warnings;
-        _evaluator = new ProgramEvaluator(runtime.Conversation, runtime.ClientFactory, warnings, runtime.DefaultHarnessFor, runtime.TemperatureFor, runtime.MaxOutputTokensFor, runtime.PresencePenaltyFor);
+        _evaluator = new ProgramEvaluator(runtime.Conversation, runtime.ClientFactory, warnings, runtime.DefaultHarnessFor, runtime.SettingsFor);
     }
 
     /// <summary>

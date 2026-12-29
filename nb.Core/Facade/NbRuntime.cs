@@ -49,19 +49,13 @@ internal sealed class NbRuntime : IDisposable
         return _providers.TryCreateChatClient(_config, name);
     };
 
+    // The settings of an entry (null = the active one), for a provider switch: the entry
+    // knows what its model accepts, and the Claude 5 family accepts no temperature.
+    public EntrySettings SettingsFor(string? providerLabel) =>
+        ProviderConfigResolver.ResolveSettings(_config, providerLabel ?? _config["ActiveProvider"] ?? "");
+
     // The harness a program that names none wears: the host's option, else config keyed
     // by the provider label in effect. Null is the evaluator's cue to refuse the run.
-    // The configured Temperature of an entry (null = the active one), for a provider
-    // switch: the entry knows what its model accepts, and the Claude 5 family accepts none.
-    public float? TemperatureFor(string? providerLabel) =>
-        ProviderConfigResolver.ResolveProviderFloat(_config, providerLabel ?? _config["ActiveProvider"] ?? "", "Temperature");
-
-    public float? PresencePenaltyFor(string? providerLabel) =>
-        ProviderConfigResolver.ResolveProviderFloat(_config, providerLabel ?? _config["ActiveProvider"] ?? "", "PresencePenalty");
-
-    public int MaxOutputTokensFor(string? providerLabel) =>
-        ProviderConfigResolver.ResolveMaxOutputTokens(_config, providerLabel ?? _config["ActiveProvider"] ?? "");
-
     public string? DefaultHarnessFor(string? providerLabel) =>
         _optionHarness ?? HarnessRegistry.ConfiguredDefault(_config, providerLabel);
 
@@ -83,7 +77,6 @@ internal sealed class NbRuntime : IDisposable
         FetchUrlTool? fetchUrl = null;
         SearchWebTool? searchWeb = null;
         ApplyPatchTool? applyPatch = null;
-        bool applyPatchStyle = false;
         if (!options.NoBash)
         {
             var bashTimeout = int.TryParse(config["BashTimeoutSeconds"], out var bts) ? bts : 120;
@@ -104,15 +97,6 @@ internal sealed class NbRuntime : IDisposable
             writeFile = new WriteFileTool(shell);
             editFile = new EditFileTool(shell);
             applyPatch = new ApplyPatchTool(shell);
-
-            var providerConfig = config.GetSection("ChatProviders").GetChildren()
-                .FirstOrDefault(c => string.Equals(c["Name"], config["ActiveProvider"], StringComparison.OrdinalIgnoreCase));
-
-            // GPT-family models do better with apply_patch than with edit_file, and confuse
-            // the two when both are offered, so an entry can pick one. Deprecated 2026-08-15
-            // in favour of the codex costume; un-deprecated when it retired
-            // (plans/agent-neutral-runs.md item 5).
-            applyPatchStyle = string.Equals(providerConfig?["EditToolStyle"], "ApplyPatch", StringComparison.OrdinalIgnoreCase);
         }
 
         var trust = options.Trust || string.Equals(config["Trust"], "true", StringComparison.OrdinalIgnoreCase);
@@ -137,11 +121,8 @@ internal sealed class NbRuntime : IDisposable
         if (bash != null) bash.ApprovalPolicy = approval;
 
         var maxToolCalls = int.TryParse(config["MaxToolCalls"], out var mtc) ? mtc : 25;
-        var maxContextTokens = ProviderConfigResolver.ResolveMaxContextTokens(config, providerName);
-        var maxOutputTokens = ProviderConfigResolver.ResolveMaxOutputTokens(config, providerName);
+        var settings = ProviderConfigResolver.ResolveSettings(config, providerName);
         var compactionThreshold = double.TryParse(config["CompactionThreshold"], out var ct) ? ct : 0.75;
-        var temperature = ProviderConfigResolver.ResolveProviderFloat(config, providerName, "Temperature");
-        var presencePenalty = ProviderConfigResolver.ResolveProviderFloat(config, providerName, "PresencePenalty");
 
         // Doom loop: option overrides config; absent => default (enabled, threshold 3);
         // 0 or less => disabled. Token budget: option overrides config; 0/absent => unlimited.
@@ -153,14 +134,14 @@ internal sealed class NbRuntime : IDisposable
         long? wallBudgetMs = options.WallClockBudgetMs ?? (long.TryParse(config["WallClockBudgetMs"], out var wb) ? wb : null);
         if (wallBudgetMs is <= 0) wallBudgetMs = null;
 
-        var harness = new NbHarness(bash, readFile, writeFile, editFile, findFiles, grep, listDir, fetchUrl, searchWeb, applyPatch, applyPatchStyle, console);
+        var harness = new NbHarness(bash, readFile, writeFile, editFile, findFiles, grep, listDir, fetchUrl, searchWeb, applyPatch, settings.ApplyPatchStyle, console);
 
         var conversation = new ConversationManager(
             client, mcp, fakeTools, harness,
-            approval, providerName, options.Verbose, trust, maxToolCalls, maxContextTokens, compactionThreshold,
-            temperature, presencePenalty,
+            approval, providerName, options.Verbose, trust, maxToolCalls, settings.MaxContextTokens, compactionThreshold,
+            settings.Temperature, settings.PresencePenalty,
             doomLoopThreshold: doomThreshold, doomLoopEnabled: doomEnabled, tokenBudget: tokenBudget,
-            wallClockBudgetMs: wallBudgetMs, maxOutputTokens: maxOutputTokens, console: console);
+            wallClockBudgetMs: wallBudgetMs, maxOutputTokens: settings.MaxOutputTokens, console: console);
 
         // Prices live on the entry, so the lookup is by entry label and resolved lazily:
         // a mid-program provider switch then charges at the new entry's price without the

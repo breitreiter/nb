@@ -35,10 +35,8 @@ public sealed class ProgramEvaluator
     // per turn by TranscriptLoader.ToHistory, the same path a seed takes.
     private readonly List<TranscriptEvent> _turnBuffer = new();
     private readonly Func<string?, string?>? _defaultHarness;
-    // Provider label (null = active) -> that entry's configured Temperature, for a provider switch.
-    private readonly Func<string?, float?>? _temperatureFor;
-    private readonly Func<string?, int>? _maxOutputTokensFor;
-    private readonly Func<string?, float?>? _presencePenaltyFor;
+    // Provider label (null = active) -> that entry's settings, for a provider switch.
+    private readonly Func<string?, EntrySettings>? _settingsFor;
     private bool _harnessNamed;
     // A provider/model directive since the last client build. The client is built at the
     // next run, not at the directive: `provider X` + `model Y` must mean X on Y whichever
@@ -56,13 +54,14 @@ public sealed class ProgramEvaluator
     /// given the provider label in effect (null = the active one). Null means nb; a
     /// retired or unknown name is refused before any model call.
     /// </param>
+    /// <param name="settingsFor">
+    /// The settings of the entry a switch lands on, given its label (null = the active
+    /// one). A host that supplies none keeps the settings the conversation was built with.
+    /// </param>
     public ProgramEvaluator(ConversationManager conversation, Func<string?, string?, IChatClient?> clientFactory, IList<string>? warnings = null,
-        Func<string?, string?>? defaultHarness = null, Func<string?, float?>? temperatureFor = null,
-        Func<string?, int>? maxOutputTokensFor = null, Func<string?, float?>? presencePenaltyFor = null)
+        Func<string?, string?>? defaultHarness = null, Func<string?, EntrySettings>? settingsFor = null)
     {
-        _presencePenaltyFor = presencePenaltyFor;
-        _temperatureFor = temperatureFor;
-        _maxOutputTokensFor = maxOutputTokensFor;
+        _settingsFor = settingsFor;
         _conversation = conversation;
         _clientFactory = clientFactory;
         _warnings = warnings ?? new List<string>();
@@ -266,10 +265,6 @@ public sealed class ProgramEvaluator
                 $"could not build a client for provider '{Provider ?? "(default)"}' model '{Model ?? "(default)"}'. " +
                 "The run is aborted rather than answered by the previously selected provider.");
         }
-        // The output cap and sampling settings are the entry's, so they follow the switch.
-        _conversation.SwitchProvider(client, Provider ?? _conversation.GetCurrentProvider(),
-            maxOutputTokens: _maxOutputTokensFor?.Invoke(Provider),
-            temperature: _temperatureFor?.Invoke(Provider),
-            presencePenalty: _presencePenaltyFor?.Invoke(Provider));
+        _conversation.SwitchProvider(client, Provider ?? _conversation.GetCurrentProvider(), _settingsFor?.Invoke(Provider));
     }
 }

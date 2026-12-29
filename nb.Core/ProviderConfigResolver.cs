@@ -9,39 +9,37 @@ namespace nb;
 /// </summary>
 internal static class ProviderConfigResolver
 {
-    public static float? ResolveProviderFloat(IConfiguration config, string providerName, string key)
-    {
-        foreach (var provider in config.GetSection("ChatProviders").GetChildren())
-        {
-            if (provider["Name"]?.Equals(providerName, StringComparison.OrdinalIgnoreCase) == true)
-                return float.TryParse(provider[key], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
-        }
-        return null;
-    }
+    public static EntrySettings ResolveSettings(IConfiguration config, string providerName) => new(
+        ResolveProviderInt(config, providerName, "MaxContextTokens", 128000),
+        ResolveProviderInt(config, providerName, "MaxOutputTokens", DefaultMaxOutputTokens),
+        ResolveProviderFloat(config, providerName, "Temperature"),
+        ResolveProviderFloat(config, providerName, "PresencePenalty"),
+        // GPT-family models do better with apply_patch than with edit_file, and confuse
+        // the two when both are offered, so an entry can pick one. Deprecated 2026-08-15
+        // in favour of the codex costume; un-deprecated when it retired
+        // (plans/agent-neutral-runs.md item 5).
+        string.Equals(FindEntry(config, providerName)?["EditToolStyle"], "ApplyPatch", StringComparison.OrdinalIgnoreCase));
 
-    public static int ResolveMaxContextTokens(IConfiguration config, string providerName) =>
-        ResolveProviderInt(config, providerName, "MaxContextTokens", 128000);
+    private static IConfigurationSection? FindEntry(IConfiguration config, string providerName) =>
+        config.GetSection("ChatProviders").GetChildren()
+            .FirstOrDefault(p => string.Equals(p["Name"], providerName, StringComparison.OrdinalIgnoreCase));
+
+    private static float? ResolveProviderFloat(IConfiguration config, string providerName, string key)
+    {
+        var value = FindEntry(config, providerName)?[key];
+        return float.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
 
     // A reply's output cap, thinking included. 10,000 is too small for a thinking model
     // asked for a whole program, and too large for some older models, which refuse the
     // request: so it is the entry's to raise, not a new default for every provider.
     public const int DefaultMaxOutputTokens = 10000;
 
-    public static int ResolveMaxOutputTokens(IConfiguration config, string providerName) =>
-        ResolveProviderInt(config, providerName, "MaxOutputTokens", DefaultMaxOutputTokens);
-
     // The entry's value, else the top-level key, else the default.
     private static int ResolveProviderInt(IConfiguration config, string providerName, string key, int fallback)
     {
-        foreach (var provider in config.GetSection("ChatProviders").GetChildren())
-        {
-            if (provider["Name"]?.Equals(providerName, StringComparison.OrdinalIgnoreCase) == true)
-            {
-                if (int.TryParse(provider[key], out var providerValue))
-                    return providerValue;
-                break;
-            }
-        }
+        if (int.TryParse(FindEntry(config, providerName)?[key], out var providerValue))
+            return providerValue;
         return int.TryParse(config[key], out var value) ? value : fallback;
     }
 
