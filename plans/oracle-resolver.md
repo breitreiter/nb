@@ -261,6 +261,24 @@ baseline, and strategy 1 is the only one cheap enough to be an easy call.
 - Does advertising an ask tool change ask-rate enough to invalidate costume fidelity?
 - Should asks count against `MaxToolCalls`, or have their own budget?
 - Is the placeholder artefact worth asserting on in evals directly?
+- **To explore (the user, 2026-12-26): an ask-the-user tool that mediates access to the
+  oracle**, so the oracle can be reused in a vendor harness's runs (Claude Code, Codex,
+  Qwen Code under auspex), where nb is not the loop and cannot service a halt. The tool
+  takes the question and answers from the sheet (`nb --judge` already judges a question
+  against a sheet out of process). v1 rejected steering toward an ask tool, below
+  ("Detection: prose only"), for a prompt under test; this is a different case, a
+  harness nb does not run, and those objections are what the exploration has to weigh:
+  an advertised tool changes ask-rate, and a model may still ask in prose. Nothing is
+  decided or built. auspex's side, with the ways it has considered and the Exam that
+  would measure tool against prose: `../auspex/project/todo.md`, "Watch: an answer
+  sheet on a vendor agent". A patch adding `ask_user_question` to nb exists only in
+  auspex's archived `nb-changes` suite.
+  **Now planned (the user, 2026-12-27):** `../auspex/project/plans/ask-tool.md`. The
+  exploring is done and work may start, on branch `ask-tool`. That plan settles only
+  the surface between an agent, a simulated user and its host; how a reply is composed,
+  this resolver and the answer sheet included, is behind it and left open.
+  **Done (2026-12-28):** the tool is an MCP server the eval runner provides, and this
+  resolver is removed.
 
 ---
 
