@@ -23,6 +23,7 @@ public class ConversationManager
     private readonly McpManager _mcpManager;
     private readonly FakeToolManager _fakeToolManager;
     private readonly bool _verbose;
+    private readonly bool _trustMode;
     private int _maxToolCalls;
     private readonly double _compactionThreshold;
     private int _maxContextTokens;
@@ -150,6 +151,7 @@ public class ConversationManager
         _harness.Configure(approvalPolicy, verbose, Approvals);
         _currentProviderName = providerName;
         _verbose = verbose;
+        _trustMode = trustMode;
         _maxToolCalls = trustMode ? Math.Max(maxToolCalls, 50) : maxToolCalls;
         _maxContextTokens = maxContextTokens;
         _maxOutputTokens = maxOutputTokens;
@@ -199,6 +201,24 @@ public class ConversationManager
     }
 
     public string GetCurrentProvider() => _currentProviderName;
+
+    /// <summary>
+    /// The effective engine settings currently in force, read off live engine state rather
+    /// than looked up from config — so provider switches, the trust-mode tool-call floor,
+    /// and <c>budget tool_calls</c> directives are all reflected accurately (#12).
+    /// Strict allowlist: connection details never enter this record.
+    /// </summary>
+    public Transcript.RunSettings EffectiveSettings => new()
+    {
+        Temperature = _temperature,
+        PresencePenalty = _presencePenalty,
+        MaxOutputTokens = _maxOutputTokens,
+        MaxContextTokens = _maxContextTokens,
+        EditToolStyle = _harness.ApplyPatchStyle ? "ApplyPatch" : "EditReplace",
+        Trust = _trustMode,
+        MaxToolCalls = _maxToolCalls,
+        CompactionThreshold = _compactionThreshold,
+    };
 
     /// <summary>
     /// How an entry's declared per-million-token prices are found, by entry label. Null

@@ -61,6 +61,13 @@ public sealed record RunResult
     public string? Model { get; init; }
 
     /// <summary>
+    /// Effective model and engine settings that applied to the run (allowlist: temperature,
+    /// presence penalty, output/context token caps, edit tool style, trust, max tool calls,
+    /// compaction threshold). Mirrors <c>settings</c> on the transcript trailer (#12).
+    /// </summary>
+    public RunSettings? Settings { get; init; }
+
+    /// <summary>
     /// What the run cost in USD, or null when no provider entry declared a price.
     /// Inherits <see cref="UsageInfo.Estimated"/>: when usage is nb's size estimate the
     /// cost is estimated too, and there is deliberately no second flag for that.
@@ -107,7 +114,7 @@ public sealed record RunResult
 
     /// <summary>The run-level <c>result</c> event, as the JSONL output ends with it.</summary>
     public ResultEvent Trailer() => TranscriptMapper.ResultTrailer(Events, ExitReason, Usage, Harness, Denied, Provider,
-        (long)Duration.TotalMilliseconds, (long)ProviderTime.TotalMilliseconds, Model, ProgramSha256, NbVersion, Cost);
+        (long)Duration.TotalMilliseconds, (long)ProviderTime.TotalMilliseconds, Model, ProgramSha256, NbVersion, Cost, Settings);
 
     /// <summary>The run as an ATIF v2 trajectories document (<see cref="AtifV2Writer"/>), in Atif.Net's types.</summary>
     public Atif.Net.AtifTrajectoriesDocument Trajectory() => AtifV2Writer.Write(Journal, Trailer(), SessionId);
