@@ -289,6 +289,16 @@ public sealed record ResultEvent : TranscriptEvent
     public string? Model { get; init; }
 
     /// <summary>
+    /// The effective model and engine settings that governed the run, read off the live
+    /// engine rather than looked up from config (#12). Always emitted on live runs (with
+    /// defaults included; nullable entry knobs like <c>temperature</c> and
+    /// <c>presence_penalty</c> omitted when unset) so transcripts from two <c>--config</c>
+    /// sweeps cannot look identical when their conditions differed. Strict allowlist:
+    /// connection details (<c>Endpoint</c>, <c>ApiKey</c>, <c>Headers</c>) never appear.
+    /// </summary>
+    public RunSettings? Settings { get; init; }
+
+    /// <summary>
     /// USD, emitted only when a provider entry declared a price — so a trailer from an
     /// unpriced entry (every entry in appsettings.example.json, and Mock) is byte-identical
     /// to before this field existed. Inherits <c>usage.estimated</c>.
@@ -321,6 +331,23 @@ public sealed record ResultEvent : TranscriptEvent
     /// envelope without replaying it call by call.
     /// </summary>
     public int? Denied { get; init; }
+}
+
+/// <summary>
+/// Allowlisted effective engine settings recorded on the run-level <see cref="ResultEvent"/>
+/// trailer (and embedded in both ATIF trajectory formats). Captures the values the engine
+/// actually ran with, never connection credentials or endpoints (#12).
+/// </summary>
+public sealed record RunSettings
+{
+    public float? Temperature { get; init; }
+    public float? PresencePenalty { get; init; }
+    public int? MaxOutputTokens { get; init; }
+    public int? MaxContextTokens { get; init; }
+    public string? EditToolStyle { get; init; }
+    public bool? Trust { get; init; }
+    public int? MaxToolCalls { get; init; }
+    public double? CompactionThreshold { get; init; }
 }
 
 /// <summary>Token usage on the run-level <see cref="ResultEvent"/> trailer.</summary>

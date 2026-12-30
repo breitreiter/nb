@@ -194,11 +194,27 @@ public static class TranscriptSerializer
         if (r.ProviderMs is { } pm) w.WriteNumber("provider_ms", pm);
         if (r.Provider is { } prov) w.WriteString("provider", prov);
         if (r.Model is { } model) w.WriteString("model", model);
+        if (r.Settings is { } settings) WriteSettings(w, settings);
         if (r.Cost is { } cost) w.WriteNumber("cost", cost);
         if (r.Harness is { } h) w.WriteString("harness", h);
         if (r.Denied is { } denied) w.WriteNumber("denied", denied);
         if (r.ProgramSha256 is { } sha) w.WriteString("program_sha256", sha);
         if (r.NbVersion is { } ver) w.WriteString("nb_version", ver);
+    }
+
+    private static void WriteSettings(Utf8JsonWriter w, RunSettings s)
+    {
+        w.WritePropertyName("settings");
+        w.WriteStartObject();
+        if (s.Temperature is { } temp) w.WriteNumber("temperature", temp);
+        if (s.PresencePenalty is { } pp) w.WriteNumber("presence_penalty", pp);
+        if (s.MaxOutputTokens is { } maxOut) w.WriteNumber("max_output_tokens", maxOut);
+        if (s.MaxContextTokens is { } maxCtx) w.WriteNumber("max_context_tokens", maxCtx);
+        if (s.EditToolStyle is { } style) w.WriteString("edit_tool_style", style);
+        if (s.Trust is { } trust) w.WriteBoolean("trust", trust);
+        if (s.MaxToolCalls is { } maxCalls) w.WriteNumber("max_tool_calls", maxCalls);
+        if (s.CompactionThreshold is { } ct) w.WriteNumber("compaction_threshold", ct);
+        w.WriteEndObject();
     }
 
     // ---- Reading ----
@@ -313,6 +329,7 @@ public static class TranscriptSerializer
                     Harness = GetString(root, "harness"),
                     Denied = GetInt(root, "denied"),
                     Model = GetString(root, "model"),
+                    Settings = ReadSettings(root),
                     Cost = GetDouble(root, "cost"),
                     ProgramSha256 = GetString(root, "program_sha256"),
                     NbVersion = GetString(root, "nb_version"),
@@ -366,6 +383,23 @@ public static class TranscriptSerializer
         };
     }
 
+    private static RunSettings? ReadSettings(JsonElement root)
+    {
+        if (!root.TryGetProperty("settings", out var s) || s.ValueKind != JsonValueKind.Object)
+            return null;
+        return new RunSettings
+        {
+            Temperature = GetFloat(s, "temperature"),
+            PresencePenalty = GetFloat(s, "presence_penalty"),
+            MaxOutputTokens = GetInt(s, "max_output_tokens"),
+            MaxContextTokens = GetInt(s, "max_context_tokens"),
+            EditToolStyle = GetString(s, "edit_tool_style"),
+            Trust = GetNullableBool(s, "trust"),
+            MaxToolCalls = GetInt(s, "max_tool_calls"),
+            CompactionThreshold = GetDouble(s, "compaction_threshold"),
+        };
+    }
+
     private static int? ReadTurn(JsonElement root) =>
         root.TryGetProperty("turn", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetInt32(out var v)
             ? v : null;
@@ -391,6 +425,10 @@ public static class TranscriptSerializer
     private static bool GetBool(JsonElement root, string name) =>
         root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.True;
 
+    private static bool? GetNullableBool(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var el) && el.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? el.GetBoolean() : null;
+
     private static string? GetString(JsonElement root, string name) =>
         root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
 
@@ -399,6 +437,9 @@ public static class TranscriptSerializer
 
     private static long? GetLong(JsonElement root, string name) =>
         root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.Number && el.TryGetInt64(out var v) ? v : null;
+
+    private static float? GetFloat(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.Number && el.TryGetSingle(out var v) ? v : null;
 
     private static double? GetDouble(JsonElement root, string name) =>
         root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.Number && el.TryGetDouble(out var v) ? v : null;

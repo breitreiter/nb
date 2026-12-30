@@ -114,6 +114,7 @@ public sealed class NbSession : IDisposable
             Harness = _evaluator.Harness == HarnessRegistry.Default ? null : _evaluator.Harness,
             Denied = conversation.Approvals.DeniedCount,
             Model = conversation.GetCurrentModel(),
+            Settings = conversation.EffectiveSettings,
             Cost = conversation.TotalCost,
             Duration = _busy,
             ProviderTime = _runtime.ProviderTime.Total,

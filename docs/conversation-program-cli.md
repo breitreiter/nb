@@ -427,7 +427,7 @@ what the model actually saw, and stripping it would change replay.
 ```
 
 Fields: `exit_reason` (§2), `usage{input,output,total,cache_read?,cache_write?,estimated?}`, `turns`,
-`tool_calls`, `duration_ms`, `provider_ms`, `provider`, `model`, `cost`?, `harness`?,
+`tool_calls`, `duration_ms`, `provider_ms`, `provider`, `model`, `settings`, `cost`?, `harness`?,
 `program_sha256`, `nb_version`. `harness` is **omitted for nb's own surface**, which is
 now every run; a transcript from before the costumes retired may still carry it.
 `provider` names the entry that actually answered and is **always emitted**, unlike
@@ -450,6 +450,17 @@ prefix is spliced into the same list, so the source is a recipe and the resolved
 what happened. Two runs of one program hash equal. `nb_version` is nb.Core's
 informational version, the engine that ran. Both are always emitted: a reader cannot tell
 "absent because it opted out" from "absent because this is an old nb".
+
+`settings` records the effective engine settings in force — read off the live engine
+rather than looked up from config, so provider switches, the `Trust` tool-call floor, and
+`budget tool_calls` directives all show what actually applied. It is a fixed allowlist:
+`temperature`? (omitted when unset), `presence_penalty`? (omitted when unset),
+`max_output_tokens`, `max_context_tokens`, `edit_tool_style` (`EditReplace` or
+`ApplyPatch`), `trust`, `max_tool_calls`, and `compaction_threshold`. Defaults are always
+emitted for the same reason `provider` and `model` are; connection fields (`Endpoint`,
+`ApiKey`, `Headers`) never appear. Both ATIF trajectory formats embed the same trailer
+(`extra.result` in v1.7, `extensions["org.dreamlands.nb"].result` in v2), so `settings`
+travels there too.
 
 `cost` is USD, and is emitted **only when the provider entry declares a price**, via two
 optional entry fields:

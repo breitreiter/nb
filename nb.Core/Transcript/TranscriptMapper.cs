@@ -83,7 +83,7 @@ public static class TranscriptMapper
     /// from the emitted events; usage is passed in from the live response (it is
     /// not in history).
     /// </summary>
-    public static ResultEvent ResultTrailer(IReadOnlyList<TranscriptEvent> events, string exitReason = "ok", UsageInfo? usage = null, string? harness = null, int deniedCount = 0, string? provider = null, long? durationMs = null, long? providerMs = null, string? model = null, string? programSha256 = null, string? nbVersion = null, double? cost = null)
+    public static ResultEvent ResultTrailer(IReadOnlyList<TranscriptEvent> events, string exitReason = "ok", UsageInfo? usage = null, string? harness = null, int deniedCount = 0, string? provider = null, long? durationMs = null, long? providerMs = null, string? model = null, string? programSha256 = null, string? nbVersion = null, double? cost = null, RunSettings? settings = null)
     {
         // "turns" = assistant rounds: distinct turns carrying an assistant message.
         // (Counting distinct turns rather than the max keeps the number meaningful
@@ -104,6 +104,7 @@ public static class TranscriptMapper
             ProviderMs = providerMs,
             Provider = provider,
             Model = model,
+            Settings = settings,
             Cost = cost,
             ProgramSha256 = programSha256,
             NbVersion = nbVersion,
