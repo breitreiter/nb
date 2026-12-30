@@ -188,6 +188,7 @@ public class ConversationManager
     public void SwitchProvider(IChatClient newClient, string providerName, EntrySettings? settings)
     {
         _client = newClient;
+        DropReasoningFromHistory();
         _currentProviderName = providerName;
         if (settings is not null)
         {
@@ -198,6 +199,26 @@ public class ConversationManager
             _harness.ApplyPatchStyle = settings.ApplyPatchStyle;
         }
         _console.MarkupLine($"[{UIColors.SpectreSuccess}]✓ Switched to provider: {providerName}[/]");
+    }
+
+    // Encrypted reasoning is readable only by the service that wrote it, and another one
+    // refuses the whole request over it. The journal keeps what the model thought.
+    private void DropReasoningFromHistory()
+    {
+        for (var i = _conversationHistory.Count - 1; i >= 0; i--)
+        {
+            var message = _conversationHistory[i];
+            var kept = message.Contents.Where(c => c is not TextReasoningContent).ToList();
+            if (kept.Count == message.Contents.Count) continue;
+            if (kept.Count == 0)
+            {
+                _conversationHistory.RemoveAt(i);
+                continue;
+            }
+            var stripped = message.Clone();
+            stripped.Contents = kept;
+            _conversationHistory[i] = stripped;
+        }
     }
 
     public string GetCurrentProvider() => _currentProviderName;
