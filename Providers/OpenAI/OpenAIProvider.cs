@@ -2,6 +2,7 @@ using System.ClientModel;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using OpenAI;
+using OpenAI.Responses;
 
 namespace nb.Providers;
 
@@ -30,11 +31,26 @@ public class OpenAIProvider : IChatClientProvider
         // otherwise the SDK talks to api.openai.com directly. Always through
         // OpenAIOptions, even with neither: the options-less constructor would keep the
         // SDK's default retry policy, which is the whole point of building options.
-        var chatClient = new OpenAI.Chat.ChatClient(model, new ApiKeyCredential(apiKey),
-            OpenAIOptions(endpoint, http));
+        var credential = new ApiKeyCredential(apiKey);
+        var options = OpenAIOptions(endpoint, http);
 
-        return chatClient.AsIChatClient();
+        return config["Api"]?.ToLowerInvariant() switch
+        {
+            null or "" or "chat" => new OpenAI.Chat.ChatClient(model, credential, options).AsIChatClient(),
+            "responses" => Stateless(new ResponsesClient(credential, options).AsIChatClient(model)),
+            _ => throw new ArgumentException($"Api is '{config["Api"]}'; use 'chat' or 'responses'."),
+        };
     }
+
+    // nb resends the whole history on every request, so nothing needs to stay on the
+    // server, which is where the Responses API keeps each response by default. Unstored
+    // reasoning can only be handed back encrypted, and has to be asked for that way.
+    private static IChatClient Stateless(IChatClient client) =>
+        client.AsBuilder().ConfigureOptions(o => o.RawRepresentationFactory = _ => new CreateResponseOptions
+        {
+            StoredOutputEnabled = false,
+            IncludedProperties = { IncludedResponseProperty.ReasoningEncryptedContent },
+        }).Build();
 
     // Extra headers ride on the transport rather than a policy: OpenAI's own
     // header-setting policy type is internal, and the transport hook takes a plain

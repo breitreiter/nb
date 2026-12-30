@@ -26,7 +26,7 @@ public class ProviderHeaderTests
         private readonly HttpListener _listener = new();
         private readonly TaskCompletionSource<Captured> _first = new();
 
-        public sealed record Captured(IReadOnlyDictionary<string, string> Headers, string Path);
+        public sealed record Captured(IReadOnlyDictionary<string, string> Headers, string Path, string Body);
 
         public string Prefix { get; }
 
@@ -47,7 +47,8 @@ public class ProviderHeaderTests
                 var headers = ctx.Request.Headers.AllKeys
                     .Where(k => k is not null)
                     .ToDictionary(k => k!, k => ctx.Request.Headers[k] ?? "", StringComparer.OrdinalIgnoreCase);
-                _first.TrySetResult(new Captured(headers, ctx.Request.Url?.AbsolutePath ?? ""));
+                using var reader = new StreamReader(ctx.Request.InputStream);
+                _first.TrySetResult(new Captured(headers, ctx.Request.Url?.AbsolutePath ?? "", await reader.ReadToEndAsync()));
                 ctx.Response.StatusCode = 400;
                 await using var body = ctx.Response.OutputStream;
                 await body.WriteAsync("{\"error\":{\"message\":\"stop\"}}"u8.ToArray());
@@ -138,6 +139,50 @@ public class ProviderHeaderTests
         // Endpoint is a base: the SDK appends its own path. A gateway route has to
         // account for that, so pin what gets appended.
         Assert.Equal("/v1/chat/completions", request.Path);
+    }
+
+    /// <summary>
+    /// Issue #14: OpenAI's newer models refuse function tools on Chat Completions, so an
+    /// entry can ask for the Responses API. nb resends the history itself, so the request
+    /// stores nothing upstream and asks for its reasoning back in a form it can resend.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "/v1/chat/completions")]
+    [InlineData("chat", "/v1/chat/completions")]
+    [InlineData("Responses", "/v1/responses")]
+    public async Task OpenAI_ApiChoosesTheRoute(string? api, string path)
+    {
+        using var listener = new CapturingListener();
+
+        var request = await Reach(listener, Entry(new()
+        {
+            ["Provider"] = "OpenAI",
+            ["Endpoint"] = listener.Prefix + "v1",
+            ["Model"] = "gpt",
+            ["ApiKey"] = "upstream-key",
+            ["Headers:cf-aig-authorization"] = "Bearer gw-token",
+            ["Api"] = api,
+        }));
+
+        Assert.Equal(path, request.Path);
+        Assert.Equal("Bearer gw-token", request.Headers["cf-aig-authorization"]);
+        var body = System.Text.Json.JsonDocument.Parse(request.Body).RootElement;
+        Assert.NotEmpty(body.GetProperty("tools").EnumerateArray());
+        if (path != "/v1/responses") return;
+        Assert.False(body.GetProperty("store").GetBoolean());
+        Assert.Equal("reasoning.encrypted_content", Assert.Single(body.GetProperty("include").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public async Task OpenAI_AnUnknownApiIsRefusedByName()
+    {
+        var diagnostics = new StringWriter();
+        var config = Entry(new() { ["Provider"] = "OpenAI", ["ApiKey"] = "k", ["Api"] = "response" });
+
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            Nb.Program().Run("hi").RunAsync(config, Options() with { DiagnosticsWriter = diagnostics }));
+
+        Assert.Contains("Api is 'response'; use 'chat' or 'responses'.", diagnostics.ToString().ReplaceLineEndings(" "));
     }
 
     /// <summary>

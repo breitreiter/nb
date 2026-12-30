@@ -9,7 +9,8 @@ providers are compiled into `bin/{Config}/net10.0/providers/` during a build.
 - **AzureOpenAI**: Chat Completions on classic Azure OpenAI resources.
 - **AzureFoundry**: Responses API on classic Azure OpenAI resources. Needed for
   codex-family models such as `gpt-5-codex`, and any other Responses-API-only model.
-- **OpenAI**: the direct OpenAI API.
+- **OpenAI**: the direct OpenAI API, on Chat Completions or, with `"Api": "responses"`,
+  the Responses API.
 - **Anthropic**: Claude models with function calling.
 - **Google Gemini**: Google's generative AI models.
 - **LocalLlm**: local servers on the OpenAI wire.
@@ -56,6 +57,13 @@ Per-entry fields worth knowing:
   back. A prompt under the model's minimum (512 to 4096 tokens) is not cached and costs
   nothing extra. The trailer's `usage.cache_read` and `usage.cache_write` say what
   happened.
+- `Api` (OpenAI entries): `chat` (the default) or `responses`. Set `responses` for a model
+  that refuses function tools on Chat Completions, as `gpt-6.2-sol` does at every
+  reasoning effort ("function tools conflict with the default 'reasoning_effort'").
+  Requests go out with `store: false`, since nb resends the history itself, and the
+  model's reasoning travels back to it encrypted across tool rounds. The Responses API
+  has no presence penalty, so `PresencePenalty` is not sent. For an OpenAI model behind a
+  gateway, use an `OpenAI` entry with an `Endpoint`; `LocalLlm` speaks Chat Completions only.
 - `Temperature`: sent on every call for that entry. Leave it unset on an entry for a Claude 5 model; those
   models reject the parameter.
 

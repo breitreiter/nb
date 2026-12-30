@@ -380,6 +380,7 @@ The application uses an array-based provider configuration schema:
 - `ActiveProvider` - Selects which `ChatProviders` entry to use, by its `Name`
 - `ChatProviders` - Array of provider configurations
 - `Name` - Free-form label for the entry. This is what `ActiveProvider` and the `provider` directive select by, and what per-entry lookups (`MaxContextTokens`, `MaxOutputTokens`, `Temperature`, `PresencePenalty`, `EditToolStyle`) key off. A `provider` directive switches all of them to the new entry's values; one the new entry doesn't set is sent as nothing, not carried over (issue #11)
+- `Api` (OpenAI only) - `chat` (default) or `responses`, for a model that refuses tools on Chat Completions. See `docs/providers.md`
 - `PromptCache` (Anthropic only) - `5m` (default), `1h` or `off`. See `docs/providers.md`
 - `Provider` (optional) - Name of the provider implementation backing the entry. Defaults to `Name`. Set it when several entries share one implementation — e.g. two `LocalLlm` servers on different ports:
   ```jsonc
