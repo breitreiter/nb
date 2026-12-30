@@ -56,6 +56,16 @@ Per-entry fields worth knowing:
   back. A prompt under the model's minimum (512 to 4096 tokens) is not cached and costs
   nothing extra. The trailer's `usage.cache_read` and `usage.cache_write` say what
   happened.
+- `Api` (`OpenAI` and `LocalLlm` entries): `chat` (the default, Chat Completions at
+  `/chat/completions`) or `responses` (OpenAI Responses API at `/responses`). Use
+  `responses` for newer OpenAI reasoning models that reject function tools on Chat
+  Completions or require `/v1/responses` for reasoning across tool turns. Unrecognized
+  values fail at startup.
+- `ReasoningEffort` (`OpenAI` and `LocalLlm` entries): optional explicit reasoning effort
+  level sent on every call (`reasoning_effort` on Chat Completions; `reasoning.effort` on
+  the Responses API). Accepted values are `none`, `minimal`, `low`, `medium`, `high`, and
+  `xhigh` (case-insensitive). Omit it to leave the parameter off the wire and use the
+  server's default. Unrecognized values fail at startup.
 - `Temperature`: sent on every call for that entry. Leave it unset on an entry for a Claude 5 model; those
   models reject the parameter.
 

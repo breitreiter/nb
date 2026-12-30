@@ -50,8 +50,7 @@ public class LocalLlmProvider : IChatClientProvider
         // bugs/Sdk_Retry_Policy_Multiplies_Every_Model_Call.md
         options.RetryPolicy = new System.ClientModel.Primitives.ClientRetryPolicy(maxRetries: 0);
 
-        var chatClient = new OpenAI.Chat.ChatClient(model, new ApiKeyCredential(apiKey), options);
-
-        return chatClient.AsIChatClient();
+        return OpenAIProviderOptions.BuildChatClient(
+            model, new ApiKeyCredential(apiKey), options, config);
     }
 }

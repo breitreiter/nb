@@ -30,10 +30,8 @@ public class OpenAIProvider : IChatClientProvider
         // otherwise the SDK talks to api.openai.com directly. Always through
         // OpenAIOptions, even with neither: the options-less constructor would keep the
         // SDK's default retry policy, which is the whole point of building options.
-        var chatClient = new OpenAI.Chat.ChatClient(model, new ApiKeyCredential(apiKey),
-            OpenAIOptions(endpoint, http));
-
-        return chatClient.AsIChatClient();
+        return OpenAIProviderOptions.BuildChatClient(
+            model, new ApiKeyCredential(apiKey), OpenAIOptions(endpoint, http), config);
     }
 
     // Extra headers ride on the transport rather than a policy: OpenAI's own
