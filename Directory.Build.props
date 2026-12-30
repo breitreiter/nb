@@ -6,7 +6,7 @@
        version flag, `nb_version` on the result trailer, the tool package id and the
        release tag. The value lives in one place so it cannot disagree with itself. See plans/bug-pile-2026-09.md batch 0. -->
   <PropertyGroup>
-    <Version>0.10.1</Version>
+    <Version>0.11.0</Version>
   </PropertyGroup>
 
   <!-- Both projects hand-write an AssemblyInfo.cs (InternalsVisibleTo across the

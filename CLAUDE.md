@@ -126,6 +126,19 @@ Best fits in this codebase: anything whose wrong behaviour is a **string a model
 human reads** — `approval_reason` values, refusal text, exit reasons, trailer fields.
 Cheap to assert, cheap to see red, and `evals/` already asserts on exactly those.
 
+## Versioning and releases
+
+The version is `<Version>` in `Directory.Build.props`, and nowhere else.
+
+- **Minor** when the same program could now give a different result, exit code or trailer,
+  or when the library API or `nb.Providers.Abstractions` breaks. Auspex compares runs
+  across nb versions, so a behaviour change must show in the number.
+- **Patch** for everything else.
+
+A release is a commit that bumps the version, with an annotated tag `v<version>` on it.
+The tag's message is the release notes: what changed since the last release, behaviour
+changes first. There is no changelog file.
+
 ## Execution Modes
 nb runs a **conversation-program** one way: **file / stdin** — `nb <program-file>`,
 `nb -`, or piped stdin runs a program and exits. Stateless; continuity is explicit via
