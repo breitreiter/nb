@@ -70,7 +70,7 @@ public sealed class ProgramEvaluator
 
     public async Task EvaluateAsync(IReadOnlyList<TranscriptEvent> program, CancellationToken cancellationToken = default)
     {
-        foreach (var ev in program)
+        for (var i = 0; i < program.Count; i++)
         {
             // A cancelled program stops where it is: no later run starts, or adds its prompt.
             if (cancellationToken.IsCancellationRequested)
@@ -78,7 +78,17 @@ public sealed class ProgramEvaluator
                 _conversation.SetOutcome(ExitReasons.Cancelled);
                 break;
             }
-            await EvaluateEventAsync(ev, cancellationToken);
+            await EvaluateEventAsync(program[i], cancellationToken);
+
+            // The model never answered, so every later run would build on a missing turn,
+            // and its outcome would replace this one (issue #18).
+            if (program[i] is RunEvent && _conversation.LastOutcome is ExitReasons.ProviderError or ExitReasons.RateLimited)
+            {
+                var skipped = program.Skip(i + 1).OfType<RunEvent>().Count();
+                if (skipped > 0)
+                    _warnings.Add($"stopped at {_conversation.LastOutcome}: {skipped} later run{(skipped == 1 ? "" : "s")} did not start");
+                break;
+            }
         }
 
         // Trailing turns with no run after them still join the built conversation.

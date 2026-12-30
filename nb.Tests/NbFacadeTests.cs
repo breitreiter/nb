@@ -56,6 +56,39 @@ public class NbFacadeTests
         Assert.Equal(2, result.ExitCode);
     }
 
+    // Issue #18: a later run used to overwrite the failure, so a program that had lost a
+    // turn reported ok and exited 0.
+    [Theory]
+    [InlineData("MOCK:throw", "provider_error", 2)]
+    [InlineData("MOCK:ratelimit=1", "rate_limited", 3)]
+    public async Task AProviderFailure_StopsTheProgram(string failing, string reason, int exitCode)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ActiveProvider"] = "Mock",
+            ["ChatProviders:0:Name"] = "Mock",
+            ["ChatProviders:0:MaxRetries"] = "0",
+        }).Build();
+
+        var result = await Nb.Program().Run("MOCK:response=first").Run(failing)
+            .Run("MOCK:response=never").Run("MOCK:response=never").RunAsync(config, Options());
+
+        Assert.Equal(reason, result.ExitReason);
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Equal(["MOCK:response=first", failing], result.Events.OfType<UserEvent>().Select(u => u.Text));
+        Assert.Contains($"stopped at {reason}: 2 later runs did not start", result.Warnings);
+    }
+
+    // A failure in the last run has nothing to skip, and says nothing about it.
+    [Fact]
+    public async Task AProviderFailure_InTheLastRun_SkipsNothing()
+    {
+        var result = await Nb.Program().Run("MOCK:response=first").Run("MOCK:throw").RunAsync(MockConfig(), Options());
+
+        Assert.Equal("provider_error", result.ExitReason);
+        Assert.DoesNotContain(result.Warnings, w => w.StartsWith("stopped at"));
+    }
+
     // A transient throttle is absorbed: the run answers normally instead of dying
     // and throwing away every tool call it had already made.
     [Fact]

@@ -87,6 +87,11 @@ clean, parseable stdout.
 | `4` | `approval_denied` — a tool needed approval and policy denied it. |
 | `130` | `cancelled` — the caller stopped the run. The bare CLI never produces it (a signal kills the process, with no trailer); a library host's token and, later, an ACP `session/cancel` do. |
 
+A `run` that ends in `provider_error` or `rate_limited` stops the program: the model never
+answered, so later runs would build on a missing turn. They do not start, and a warning says
+how many. A `run` that hits a limit or a denial does not stop the program, and the code and the
+trailer report the last `run`'s reason.
+
 The fine-grained reason also rides on the transcript's `result` trailer
 (`exit_reason`). An unmatched tool call is **denied**, never prompted — grant what a run
 needs with `approval` directives or config allow-lists. This does not depend on whether

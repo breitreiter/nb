@@ -178,6 +178,7 @@ run_prog "exit code: ok run exits 0" 0 "run any prompt"
 run_prog "exit code: provider error exits 2" 2 "run MOCK:throw"
 run_prog_jsonl "exit reason: provider error tagged in trailer" \
     '.[-1].exit_reason' "provider_error" "run MOCK:throw"
+run_prog "exit code: a provider error is not hidden by a later run" 2 $'run MOCK:throw\nrun MOCK:response=fine'
 
 echo ""
 echo "--- Approval denial ---"
