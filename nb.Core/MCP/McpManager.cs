@@ -134,10 +134,9 @@ public class McpManager(IAnsiConsole? console = null) : IDisposable
             });
         }
 
-        // TODO: Centralize version string (also used in startup banner)
         var clientOptions = new McpClientOptions
         {
-            ClientInfo = new Implementation { Name = "nb", Version = "0.10.0" },
+            ClientInfo = new Implementation { Name = "nb", Version = NbVersion.Current.Split('+')[0] },
             Capabilities = new ClientCapabilities
             {
                 Roots = new RootsCapability { ListChanged = true }
