@@ -1,0 +1,3 @@
+# Requests the owner's review on every pull request, which is what puts a
+# contributor's PR in the GitHub review inbox.
+* @breitreiter
